@@ -1451,7 +1451,7 @@ export default function VideoPanel({
             <small>
               {targetRef.current.userSeenAt !== undefined && performance.now() - targetRef.current.userSeenAt > 2500
                 ? '📷 I can’t see you'
-                : '👍 got it \u00a0 ✌️ go back \u00a0 ✋ pause'}
+                : '👍 got it \u00a0 ✌️ go back' + (playing ? '' : ' \u00a0 ✋ play')}
             </small>
             <small className="keys">space play · ← → level · ↑ ↓ volume · R restart · S speed</small>
           </div>

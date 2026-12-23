@@ -9,3 +9,4 @@ type: fact
 - Not tested: whether real choreography can set off ✋ by accident while playing. The check was stopped for taking too long. *(as of 2026-12-23)*
 
 See [[build-up-mode]].
+- ✋ no longer pauses in Build up, only un-pauses: the user found the dance kept pausing itself. Do not bring it back; pausing is Space or leaving the picture for 10 s. *(as of 2026-12-23, replaces the ✋ line above)*
