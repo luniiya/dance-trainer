@@ -132,6 +132,8 @@ interface Props {
   alreadyMirrored?: boolean
   /** The mode chosen on the page before this one; it begins by itself. */
   startIn: Mode
+  /** False after a reload: only a choice just made may start the music. */
+  begin: boolean
   onMode: (m: Mode) => void
 }
 
@@ -218,6 +220,7 @@ export default function VideoPanel({
   videoName,
   alreadyMirrored = false,
   startIn,
+  begin,
   onMode,
 }: Props) {
   const bakedRef = useRef<BakedDancer[] | null>(null)
@@ -1190,14 +1193,20 @@ export default function VideoPanel({
 
   // Begin in the chosen mode, once the video and the moves it needs are here.
   const ready = duration > 0
+  const pauseRef = useRef(() => {})
+  pauseRef.current = () => {
+    cancelCount()
+    videoRef.current?.pause()
+  }
   const startModeRef = useRef(startMode)
   startModeRef.current = startMode
   const waitsForMoves = MODES.some((m) => m.id === startIn && m.needsMoves) && !baked?.length
   useEffect(() => {
     if (startedRef.current || waitsForMoves || !ready) return
     startModeRef.current(startIn)
-    if (startIn === 'full') playWithCountRef.current()
-  }, [startIn, waitsForMoves, ready])
+    if (!begin) pauseRef.current()
+    else if (startIn === 'full') playWithCountRef.current()
+  }, [startIn, begin, waitsForMoves, ready])
 
   // Re-registered every render, so the handlers always see current state.
   useEffect(() => {

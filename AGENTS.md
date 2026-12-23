@@ -22,7 +22,8 @@ They are usually dancing in front of the open page while you work.
   ready, then `touch index.html`: the address holds the video and the mode, so
   the page comes back where it was.
 - **Only the user pauses or starts the music.** Never the camera, a timer or a
-  guess about what they are doing.
+  guess about what they are doing. A reload must come back paused; check that
+  `playing` is false after yours, and avoid reloading while they practise.
 - **No em or en dashes, no text arrows.** Not in the app, code comments, notes or
   commit messages. Arrows are SVGs from `src/components/Icon.tsx`.
 - **Keep replies short and plain.** They often use voice, so words can come out

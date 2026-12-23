@@ -62,6 +62,7 @@ export default function App() {
   // Known before the library has filed the video, which takes a while.
   const [openName, setOpenName] = useState<string | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
+  const [begin, setBegin] = useState(false)
   const choosing = !src
   useEffect(() => {
     let gone = false
@@ -229,6 +230,7 @@ export default function App() {
   /** From the list of modes to dancing, or back again with null. */
   const chooseMode = (m: Mode | null) => {
     if (openName && inFolder) goTo(dancePath(openName, m))
+    setBegin(true)
     setMode(m)
   }
   /** Switched while dancing: the address follows, without a step in Back. */
@@ -285,6 +287,7 @@ export default function App() {
     registerControls({
       video: (name, m = null) => {
         if (m !== null && !isMode(m)) throw new Error('mode is grow, steps, loop or full')
+        setBegin(true)
         return openLocal(String(name), m)
       },
       songs: () => leaveTo('/'),
@@ -322,6 +325,7 @@ export default function App() {
     const asked = /^\/dance\/[^/]+\/([^/]+)/.exec(pathname)?.[1]
     const m = isMode(asked) ? asked : null
     // Between the modes and the dance the video is already open.
+    setBegin(false)
     if (src && openName === name) setMode(m)
     else await openLocal(name, m)
   }
@@ -442,6 +446,7 @@ export default function App() {
               key={src}
               src={src}
               startIn={mode}
+              begin={begin}
               onMode={modeChanged}
               targetRef={targetRef}
               sections={current?.sections ?? []}
