@@ -67,6 +67,9 @@ export class WebcamView {
   /** Called once a body has been seen standing upright for a while. */
   onSettled: ((r: Rotation) => void) | null = null
   private standing = 0
+  /** The way up last confirmed by a standing body. */
+  private settled: Rotation | null = null
+  private lastSeen = 0
   private lying = { turn: 0, frames: 0 }
 
   setRotation(r: Rotation): void {
@@ -75,6 +78,13 @@ export class WebcamView {
     this.standing = 0
     this.lying = { turn: 0, frames: 0 }
     this.onRotate?.(r)
+  }
+
+  /** Starts from the way up seen last time. */
+  remember(r: Rotation): void {
+    this.rotation = r
+    this.settled = r
+    this.lastSeen = performance.now()
   }
 
   private turnUpright(video: HTMLVideoElement): void {
@@ -107,11 +117,14 @@ export class WebcamView {
     else if (sure && dy < 0 && Math.abs(dy) > 1.7 * Math.abs(dx)) turn = 180
     if (!turn) {
       this.lying = { turn: 0, frames: 0 }
-      if (sure && dy > 1.7 * Math.abs(dx) && ++this.standing === TURN_FRAMES) this.onSettled?.(this.rotation)
+      if (sure && dy > 1.7 * Math.abs(dx) && ++this.standing === TURN_FRAMES) {
+        this.settled = this.rotation
+        this.onSettled?.(this.rotation)
+      }
       return
     }
     this.lying = { turn, frames: this.lying.turn === turn ? this.lying.frames + 1 : 1 }
-    if (this.lying.frames >= TURN_FRAMES) {
+    if (this.lying.frames >= (this.settled === null ? TURN_FRAMES : TURN_FRAMES * 4)) {
       this.setRotation(((this.rotation + turn) % 360) as Rotation)
     }
   }
@@ -149,14 +162,18 @@ export class WebcamView {
     this.brighten(cw, ch)
 
     const res = landmarker.detectForVideo(this.canvas, now)
-    const local = res.landmarks[0]
+    const found = res.landmarks[0]
+    // Furniture can pass for a person, but not with a torso the model is sure of.
+    const torso = found ? [11, 12, 23, 24].reduce((s, i) => s + (found[i].visibility ?? 0), 0) / 4 : 0
+    const local = torso > 0.55 ? found : undefined
     if (!local) {
       this.person = null
       if (++this.lost % FRAMES_PER_VIEW === 0) {
         const views = searchViews(vw, vh)
         this.view = (this.view + 1) % views.length
         // Every crop failed this way up, so try the next one.
-        if (this.view === 0 && this.autoRotate) {
+        // Once settled, though, someone leaving the frame is no reason to turn.
+        if (this.view === 0 && this.autoRotate && (this.settled === null || now - this.lastSeen > 30000)) {
           this.setRotation(ROTATIONS[(ROTATIONS.indexOf(this.rotation) + 1) % ROTATIONS.length])
         }
         this.region = views[this.view]
@@ -165,6 +182,7 @@ export class WebcamView {
     }
 
     this.lost = 0
+    this.lastSeen = now
     const landmarks = local.map((p) => ({
       ...p,
       x: (r.x + p.x * r.w) / vw,

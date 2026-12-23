@@ -15,12 +15,21 @@ export interface BakedDancer {
 interface Meta {
   version: number
   fps: number
+  totalFrames: number
+  /** Frames finished so far; less than the total while still baking. */
+  reached?: number
   dancers: { id: number; firstFrame: number; frames: number; offset: number; height: number; x: number }[]
 }
 
 const STRIDE = 33 * 6
 
-export async function loadBaked(videoName: string): Promise<BakedDancer[] | null> {
+export interface Baked {
+  dancers: BakedDancer[]
+  /** Seconds of video covered, or null once complete. */
+  bakingUntil: number | null
+}
+
+export async function loadBaked(videoName: string): Promise<Baked | null> {
   if (!import.meta.env.DEV) return null
   const base = `/local-videos/${encodeURIComponent(videoName.replace(/\.[^.]+$/, ''))}.poses`
   try {
@@ -30,7 +39,9 @@ export async function loadBaked(videoName: string): Promise<BakedDancer[] | null
     const body = await fetch(`${base}.bin`, { cache: 'no-cache' })
     if (!body.ok) return null
     const all = new Float32Array(await body.arrayBuffer())
-    return meta.dancers.map((d) => ({
+    // Caught between the two files being replaced: the next look will do.
+    if (meta.dancers.some((d) => d.offset + d.frames * STRIDE > all.length)) return null
+    const dancers = meta.dancers.map((d) => ({
       id: d.id,
       start: d.firstFrame / meta.fps,
       end: (d.firstFrame + d.frames) / meta.fps,
@@ -42,6 +53,8 @@ export async function loadBaked(videoName: string): Promise<BakedDancer[] | null
         data: all.subarray(d.offset, d.offset + d.frames * STRIDE),
       },
     }))
+    const reached = meta.reached ?? meta.totalFrames
+    return { dancers, bakingUntil: reached < meta.totalFrames ? reached / meta.fps : null }
   } catch (e) {
     console.error('could not load precomputed poses', e)
     return null

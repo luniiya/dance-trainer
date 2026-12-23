@@ -39,6 +39,7 @@ export interface TargetPose {
   /** Which way the reference dancer is facing, or null when side-on. */
   facing: Facing | null
   /** The pose being waited for in step-by-step mode. */
+  userSeenAt?: number
   hold?: { step: Step; aspect: number; onScore: (score: number, wrong: number) => void } | null
 }
 
@@ -187,6 +188,8 @@ export default function VideoPanel({
   bakedRef.current = baked ?? null
   const picksRef = useRef<Pick[]>([])
   const nameRef = useRef('')
+  const pinnedRef = useRef<number | null>(null)
+  const buildPartsRef = useRef<() => void>(() => {})
   const [countIn, setCountIn] = useState<number | null>(null)
   const countTimerRef = useRef(0)
   const trackRef = useRef<PoseTrack | null>(null)
@@ -318,7 +321,15 @@ export default function VideoPanel({
   useEffect(() => {
     nameRef.current = videoName ?? ''
     picksRef.current = baked && videoName ? loadPicks(videoName) : []
+    // Pin the default, or it could change as more of the song is baked.
+    if (baked && !picksRef.current.length) {
+      const id = pinnedRef.current ?? defaultDancer(baked)
+      pinnedRef.current = id
+      if (id !== null) picksRef.current = [{ t: 0, id }]
+    }
     lastTimeRef.current = -1
+    // More of the song arrived: extend the parts without leaving the lesson.
+    if (partsRef.current.length) buildPartsRef.current()
   }, [baked, videoName])
 
   const choose = (id: number, t: number) => {
@@ -351,10 +362,13 @@ export default function VideoPanel({
     return built
   }
 
+  buildPartsRef.current = buildParts
+
   const leaveLesson = () => {
     lessonRef.current = null
     targetRef.current.hold = null
     setLesson(null)
+    if (videoRef.current) videoRef.current.volume = 1
   }
 
   const showStep = (p: number, i: number, waited = 0) => {
@@ -365,6 +379,9 @@ export default function VideoPanel({
     lessonRef.current = { part: p, step: i, phase: 'show', since: performance.now(), waited, good: 0 }
     setLesson({ step: i, phase: 'show', score: null })
     v.currentTime = i === 0 ? at.start : at.steps[i - 1].t
+    // One-second clips of song are just noise. Not muted: phones lose their
+    // media controls for a silent page.
+    v.volume = 0.05
     setRateAndApply(0.5)
     void v.play()
   }
@@ -447,6 +464,7 @@ export default function VideoPanel({
     lessonRef.current = { ...l, phase: 'review' }
     setLesson({ step: l.step, phase: 'review', score: null })
     v.currentTime = at.start
+    v.volume = 1
     setRateAndApply(0.75)
     playWithCount()
   }
@@ -495,7 +513,9 @@ export default function VideoPanel({
         return
       }
       // Show the move again if it is not coming.
-      if (now - l.since > REPLAY_MS && !l.good) {
+      // With nobody in front of the camera it simply waits.
+      const here = now - (targetRef.current.userSeenAt ?? 0) < 1500
+      if (now - l.since > REPLAY_MS && !l.good && here) {
         showStepRef.current(l.part, l.step, l.waited + now - l.since)
       }
     }
@@ -542,7 +562,8 @@ export default function VideoPanel({
     setLesson(null)
     setMode('full')
     modeRef.current = 'full'
-  }, [baked, src, targetRef])
+    pinnedRef.current = null
+  }, [src, targetRef])
 
   const chooseRef = useRef(choose)
   chooseRef.current = choose

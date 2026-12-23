@@ -126,6 +126,33 @@ def fill(track):
     return out
 
 
+def save(out, tracks, W, H, total, reached):
+    """Writes everything tracked so far; also called midway, so a song can be used early."""
+    tracks = [t for t in tracks if len(t.frames) >= FPS]
+    dancers, blobs, offset = [], [], 0
+    for t in tracks:
+        lo, hi = min(t.frames), max(t.frames)
+        data = np.full((hi - lo + 1, 33, 6), np.nan, np.float32)
+        for i, (k, s, w3) in fill(t).items():
+            f = np.zeros((33, 6), np.float32)
+            for h, b in MAP.items():
+                # RTMPose scores run lower than the 0.4 visibility the app expects.
+                f[b, :3] = k[h][0] / W, k[h][1] / H, min(1.0, s[h] * 1.1)
+            f[:, 3:] = w3
+            data[i - lo] = f
+        c = np.array([np.median(k[BODY], 0) for k, _, _ in t.frames.values()])
+        dancers.append(dict(id=t.id, firstFrame=lo, frames=len(data), offset=offset,
+                            seen=len(t.frames), height=round(float(np.median([size(k) for k, _, _ in t.frames.values()])) / H, 3),
+                            has3d=round(sum(w is not None for *_, w in t.frames.values()) / len(t.frames), 2),
+                            x=round(float(c[:, 0].mean()) / W, 3)))
+        blobs.append(data.tobytes())
+        offset += data.size
+    Path(f"{out}.poses.tmp").write_bytes(b"".join(blobs))
+    Path(f"{out}.poses.tmp").replace(f"{out}.poses.bin")
+    Path(f"{out}.poses.json").write_text(json.dumps(dict(version=1, fps=FPS, totalFrames=total, reached=reached, dancers=dancers)))
+    return dancers
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("video", type=Path)
@@ -148,7 +175,7 @@ def main():
     dur = cap.get(cv2.CAP_PROP_FRAME_COUNT) / src
     total = int(dur * FPS)
     first, end = int(a.start * FPS), min(total, int((a.start + a.seconds) * FPS))
-    live, done, n = [], [], -1
+    live, done, n, made = [], [], -1, 0
     began = time.time()
     for i in range(first, end):
         want = round(i / FPS * src)
@@ -182,6 +209,7 @@ def main():
             if q not in used:
                 t = Track(i, k, s, c)
                 t.add(i, k, s, c, (k, s, world3d(lm, frame, k)))
+                t.id, made = made, made + 1
                 live.append(t)
         done += [t for t in live if i - t.last > FPS]
         live = [t for t in live if i - t.last <= FPS]
@@ -189,28 +217,10 @@ def main():
             el = time.time() - began
             print(f"{(i - first + 1) / (end - first):.0%}  {(i - first + 1) / el:.1f} frames/s  "
                   f"{(end - i) * el / (i - first + 1):.0f}s left  {len(people)} people", flush=True)
+        if (i - first) % 150 == 149:
+            save(out, done + live, W, H, total, i + 1)
 
-    tracks = sorted((t for t in done + live if len(t.frames) >= FPS), key=lambda t: -len(t.frames))
-    dancers, blobs, offset = [], [], 0
-    for idx, t in enumerate(tracks):
-        lo, hi = min(t.frames), max(t.frames)
-        data = np.full((hi - lo + 1, 33, 6), np.nan, np.float32)
-        for i, (k, s, w3) in fill(t).items():
-            f = np.zeros((33, 6), np.float32)
-            for h, b in MAP.items():
-                # RTMPose scores run lower than the 0.4 visibility the app expects.
-                f[b, :3] = k[h][0] / W, k[h][1] / H, min(1.0, s[h] * 1.1)
-            f[:, 3:] = w3
-            data[i - lo] = f
-        c = np.array([np.median(k[BODY], 0) for k, _, _ in t.frames.values()])
-        dancers.append(dict(id=idx, firstFrame=lo, frames=len(data), offset=offset,
-                            seen=len(t.frames), height=round(float(np.median([size(k) for k, _, _ in t.frames.values()])) / H, 3),
-                            has3d=round(sum(w is not None for *_, w in t.frames.values()) / len(t.frames), 2),
-                            x=round(float(c[:, 0].mean()) / W, 3)))
-        blobs.append(data.tobytes())
-        offset += data.size
-    Path(f"{out}.poses.bin").write_bytes(b"".join(blobs))
-    Path(f"{out}.poses.json").write_text(json.dumps(dict(version=1, fps=FPS, totalFrames=total, dancers=dancers)))
+    dancers = save(out, done + live, W, H, total, total)
     print(f"{len(dancers)} tracks in {time.time() - began:.0f}s")
     for d in dancers[:14]:
         print(d)

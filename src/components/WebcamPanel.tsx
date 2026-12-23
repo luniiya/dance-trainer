@@ -63,6 +63,7 @@ interface Props {
   onFocusChange: (focus: Focus) => void
   /** Which way up the laptop is, once a standing body has shown it. */
   onOrientation?: (r: Rotation) => void
+  initialRotation?: Rotation
 }
 
 export default function WebcamPanel({
@@ -73,6 +74,7 @@ export default function WebcamPanel({
   focus,
   onFocusChange,
   onOrientation,
+  initialRotation = 0,
 }: Props) {
   const orientationRef = useRef(onOrientation)
   orientationRef.current = onOrientation
@@ -92,9 +94,13 @@ export default function WebcamPanel({
   // The lag estimate persists between frames so it can settle.
   const lagStateRef = useRef<LagState>({ lag: 0 })
   const smootherRef = useRef(new LandmarkSmoother())
-  const [view] = useState(() => new WebcamView())
+  const [view] = useState(() => {
+    const v = new WebcamView()
+    if (initialRotation) v.remember(initialRotation)
+    return v
+  })
   const frameTimeRef = useRef(-1)
-  const [rotation, setRotation] = useState<Rotation>(0)
+  const [rotation, setRotation] = useState<Rotation>(initialRotation)
   const [autoRotate, setAutoRotate] = useState(true)
   const [gesturesOn, setGesturesOn] = useState(true)
   const gesturesOnRef = useRef(true)
@@ -327,6 +333,7 @@ export default function WebcamPanel({
         const user = computeAngles(world)
         const framingNow = framingProblems(pose, focusRef.current)
         latestRef.current = { feature: user, framing: framingNow }
+        target.userSeenAt = performance.now()
         // You always face your own camera, so mirroring is only right when the
         // reference dancer faces theirs.
         const mirrored =

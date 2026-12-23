@@ -142,11 +142,23 @@ export default function App() {
     let cancelled = false
     setBaked(null)
     if (!currentName) return
-    void loadBaked(currentName).then((d) => {
-      if (!cancelled) setBaked(d)
-    })
+    let timer = 0
+    let had = -1
+    // A song still being baked is usable from the start, so keep checking.
+    const look = async () => {
+      const b = await loadBaked(currentName)
+      if (cancelled) return
+      const covered = b ? (b.bakingUntil ?? Infinity) : -1
+      if (b && covered !== had) {
+        had = covered
+        setBaked(b.dancers)
+      }
+      if (covered !== Infinity) timer = window.setTimeout(() => void look(), 10000)
+    }
+    void look()
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
     }
   }, [currentName])
 
@@ -357,6 +369,7 @@ export default function App() {
           onSectionPractice={(deltas) => void recordSectionPractice(deltas)}
           focus={focus}
           onFocusChange={setFocus}
+          initialRotation={seenRotation}
           onOrientation={(r) => {
             setSeenRotation(r)
             localStorage.setItem('dance-seen-rotation', String(r))
