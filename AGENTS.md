@@ -8,6 +8,31 @@
   addresses, account names, device names, videos) out of it.
 - No AI attribution in commit messages.
 
+## Working with the user
+
+They are usually dancing in front of the open page while you work.
+
+- **Tests: 30 seconds at most, in total.** Wrap them in `timeout 30`. If one
+  needs longer, make it faster (short clip, few cases, in parallel) or skip it
+  and say what was not tested.
+- **Ship first.** Once a fix type-checks and its quick test passes, put it live.
+  Slower checks come after, in the background, and never hold up the fix.
+- **Do not break their session.** Editing `src/` reloads parts of the open page
+  and can stop the camera. Build bigger changes in a `git worktree`, merge when
+  ready, then `touch index.html` and `tools/dance mode grow` to restore the level.
+- **Keep replies short and plain.** They often use voice, so words can come out
+  garbled; work out what was meant rather than asking them to repeat it.
+- Their level, volume and Mirror setting must survive every change.
+- Check the battery before baking a video; it drains the laptop fast.
+
+## Commands
+
+- `tools/dance state` shows what the page is doing; `tools/dance` lists the rest.
+- `tools/add <link> <name> --title … --by … --note … [--mirrored]` adds a dance:
+  download, picture, tracking. Same title means same song folder.
+- `npx tsc -b`, `npm run lint`, `npm run build` before each commit. The
+  `i18n.tsx` lint warnings are old.
+
 ## Persistent Memory Protocol
 
 Your working directory is not just a workspace — it is your long-term memory.

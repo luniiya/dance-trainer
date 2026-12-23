@@ -1,0 +1,11 @@
+---
+name: hand-signs
+description: Which hand signs exist, when they work, and what made them unreliable
+type: fact
+---
+
+- Held still for 3 s: 👍 next level, ✌️ back, ✋ pause or play. ☝️ is ignored in Build up because dances are full of pointing. *(as of 2026-12-23)*
+- They were unreliable because the picture given to the hand model was cropped too tightly, and blurry frames undid the hold. *(as of 2026-12-23)*
+- Not tested: whether real choreography can set off ✋ by accident while playing. The check was stopped for taking too long. *(as of 2026-12-23)*
+
+See [[build-up-mode]].
