@@ -1095,6 +1095,14 @@ footer {
   gap: 0 14px;
 }
 
+.level-head .btn {
+  align-self: center;
+}
+
+.level-head > span {
+  margin-left: auto;
+}
+
 .level-head b {
   font-size: 32px;
   color: var(--accent);

@@ -14,6 +14,8 @@ const KEYS: Record<string, () => Promise<unknown>> = {
   ArrowDown: () => volume(-10),
   KeyR: () => run('restart'),
   KeyS: () => run('togglespeed'),
+  Escape: () => run('songs'),
+  KeyL: () => run('songs'),
 }
 
 const typing = (el: HTMLElement) =>

@@ -1432,6 +1432,10 @@ export default function VideoPanel({
         {mode === 'grow' && (
           <div className="level">
             <div className="level-head">
+              {/* The page header, with its own way back, is hidden in lessons. */}
+              <button className="btn" onClick={() => void run('songs')}>
+                ← Songs
+              </button>
               <b>
                 Level {level + 1}
                 <small> / {growLevels(duration)}</small>
@@ -1453,7 +1457,7 @@ export default function VideoPanel({
                 ? '📷 I can’t see you'
                 : '👍 got it \u00a0 ✌️ go back' + (playing ? '' : ' \u00a0 ✋ play')}
             </small>
-            <small className="keys">space play · ← → level · ↑ ↓ volume · R restart · S speed</small>
+            <small className="keys">space play · ← → level · ↑ ↓ volume · R restart · S speed · Esc songs</small>
           </div>
         )}
       <div className={`stage ${mirror ? 'mirrored' : ''}`} ref={stageRef}>
@@ -1536,6 +1540,11 @@ export default function VideoPanel({
               </button>
             ))}
           </div>
+          {(mode === 'loop' || mode === 'steps') && (
+            <button className="btn" onClick={() => void run('songs')}>
+              ← Songs
+            </button>
+          )}
           {mode === 'grow' && (
             <div className="ctrl-group">
               <button className="btn" disabled={level === 0} onClick={() => jump(-1)}>
