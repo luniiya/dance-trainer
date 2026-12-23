@@ -1250,6 +1250,12 @@ export default function VideoPanel({
         } else if (l) void v.play()
         else playWithCount()
       },
+      restart: () => {
+        const l = lessonRef.current
+        if (l) return showStep(l.part, 0)
+        v.currentTime = mode === 'grow' ? 0 : (loopA ?? 0)
+        playWithCount()
+      },
       next: () => jump(1),
       prev: () => jump(-1),
       pause: () => {
@@ -1330,6 +1336,7 @@ export default function VideoPanel({
       duration,
       rate,
       volume: Math.round((videoRef.current?.volume ?? 0) * 100),
+      setVolume: Math.round(volumeRef.current * 100),
       mirror,
       mode,
       part: mode === 'full' || mode === 'grow' ? null : part + 1,
@@ -1417,6 +1424,7 @@ export default function VideoPanel({
                 ? '📷 I can’t see you'
                 : '👍 got it \u00a0 ✌️ go back'}
             </small>
+            <small className="keys">space play · ← → level · ↑ ↓ volume · R restart · S speed</small>
           </div>
         )}
       <div className={`stage ${mirror ? 'mirrored' : ''}`} ref={stageRef}>

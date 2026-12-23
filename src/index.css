@@ -1167,3 +1167,7 @@ footer {
 :root[data-lesson='grow'] .webcam-panel.running .gesture-hold {
   visibility: visible;
 }
+
+.level .keys {
+  float: right;
+}

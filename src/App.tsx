@@ -4,6 +4,7 @@ import WebcamPanel from './components/WebcamPanel'
 import AccountBar from './components/AccountBar'
 import Library from './components/Library'
 import ThemeSwitch from './theme'
+import { initShortcuts } from './shortcuts'
 import { T, L, useLangTick, LangGlobe } from './i18n'
 import { LEVEL_COLORS, SIDE_COLORS } from './pose/skeleton'
 import type { Focus } from './pose/angles'
@@ -71,6 +72,7 @@ export default function App() {
     setOrient(o)
     localStorage.setItem('dance-orient', String(o))
   }
+  useEffect(() => initShortcuts(), [])
   useEffect(() =>
     registerControls({
       orient: (o = 'auto') => {
