@@ -11,3 +11,5 @@ type: decision
 - Hand signs need a 3 s hold. *(as of 2026-12-23)*
 
 See [[controller]] and [[precomputed-dancers]].
+- Sides: what is on screen decides. `crossedSides` in `src/pose/skeleton.ts` takes the Mirror button into account; before, copying a flipped video scored 43 instead of 100. *(as of 2026-12-23)*
+- Mirror is remembered per video (`dance-mirror:<file>`); already mirrored tutorials need it off. *(as of 2026-12-23)*

@@ -2,3 +2,4 @@
 - [Controller](controller.md) — tools/dance drives the open page through the dev server
 - [Build up mode](build-up-mode.md) — growing loop, away pause, member tracking
 - [Keyboard shortcuts](keyboard-shortcuts.md) — keys and the Space rule
+- [Camera reconnect](camera-reconnect.md) — the camera drops when the laptop moves; the app reopens it

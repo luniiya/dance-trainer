@@ -10,7 +10,22 @@ import { GestureReader, GESTURE_LABELS, type Gesture } from '../pose/gestures'
 import { createHandLandmarker } from '../pose/landmarker'
 import { readState, registerControls, registerState, run } from '../control'
 import { framingProblems } from '../pose/checkup'
+import { crossedSides } from '../pose/skeleton'
 import Checkup from './Checkup'
+
+/** This many checks in a row without a new picture mean the camera is gone. */
+const FROZEN_CHECKS = 3
+
+// A hand across the room is tiny, so every pixel counts. Asked for as a
+// demand first: as a wish, some browsers settle for a quarter of it.
+async function openCamera(): Promise<MediaStream> {
+  const open = (video: MediaTrackConstraints) =>
+    navigator.mediaDevices.getUserMedia({ video: { ...video, facingMode: 'user' }, audio: false })
+  return open({ width: { exact: 1920 }, height: { exact: 1080 }, frameRate: { ideal: 30 } }).catch((e) => {
+    if (e instanceof DOMException && e.name === 'NotAllowedError') throw e
+    return open({ width: { ideal: 1280 }, height: { ideal: 720 } })
+  })
+}
 
 /** The pose to copy, drawn over the dancer at their own size and place. */
 function ghostOf(
@@ -108,6 +123,7 @@ export default function WebcamPanel({
   const gestureRef = useRef(new GestureReader())
   const fpsRef = useRef(0)
   const tickRef = useRef(0)
+  const reconnectsRef = useRef(0)
   const steadyRef = useRef(new SteadyLevels())
   const [holding, setHolding] = useState<{ gesture: Gesture; progress: number } | null>(null)
   // Share of recent camera frames with a body in them, for the state report.
@@ -218,11 +234,13 @@ export default function WebcamPanel({
       gestures: gesturesOn,
       hand: Object.fromEntries(Object.entries(gestureRef.current.stats).map(([k, x]) => [k, +x.toFixed(2)])),
       picture: `${view.upright.width}x${view.upright.height}`,
-      fps: Math.round(fpsRef.current),
+      fps: performance.now() - tickRef.current > 1500 ? 0 : Math.round(fpsRef.current),
+      reconnects: reconnectsRef.current,
       gamma: +view.gamma.toFixed(2),
       bodySeen: Math.round(seenRef.current * 100),
       score,
       lag,
+      sides: mirroredNow ? 'crossed' : 'same',
       framing,
       problems,
     })),
@@ -233,14 +251,7 @@ export default function WebcamPanel({
     setError(null)
     try {
       landmarkerRef.current ??= await createPoseLandmarker(1, 0.4)
-      // A hand across the room is tiny, so every pixel counts. Asked for as a
-      // demand first: as a wish, some browsers settle for a quarter of it.
-      const open = (video: MediaTrackConstraints) =>
-        navigator.mediaDevices.getUserMedia({ video: { ...video, facingMode: 'user' }, audio: false })
-      const stream = await open({ width: { exact: 1920 }, height: { exact: 1080 }, frameRate: { ideal: 30 } }).catch((e) => {
-        if (e instanceof DOMException && e.name === 'NotAllowedError') throw e
-        return open({ width: { ideal: 1280 }, height: { ideal: 720 } })
-      })
+      const stream = await openCamera()
       streamRef.current = stream
       // Hand signs are an extra: the camera must not wait for them or fail with them.
       if (!handsRef.current) {
@@ -300,12 +311,58 @@ export default function WebcamPanel({
     frameTimeRef.current = -1
     targetRef.current.userSeenAt = undefined
     setRunning(false)
+    setError(null)
     setScore(null)
     setLag(null)
     setProblems([])
     const cv = canvasRef.current
     cv?.getContext('2d')?.clearRect(0, 0, cv.width, cv.height)
   }
+
+  // A laptop camera can drop off for a second when the machine is moved. The
+  // page is not told in every case, so watch the picture itself.
+  useEffect(() => {
+    if (!running) return
+    let gone = false
+    let busy = false
+    // Asks the video, not our own loop: a slow computer is not a lost camera.
+    let lastTime = -1
+    let still = 0
+    const check = async () => {
+      // Stopped on purpose, with this check already queued.
+      if (busy || !streamRef.current) return
+      const time = videoRef.current?.currentTime ?? -1
+      // Hidden pages may stop playing, which says nothing about the camera.
+      still = document.hidden || time !== lastTime ? 0 : still + 1
+      lastTime = time
+      const track = streamRef.current?.getVideoTracks()[0]
+      if (track?.readyState === 'live' && still < FROZEN_CHECKS) return
+      busy = true
+      setError(T('The camera dropped out, reconnecting…'))
+      try {
+        streamRef.current?.getTracks().forEach((t) => t.stop())
+        const stream = await openCamera()
+        const v = videoRef.current
+        if (gone || !v) return stream.getTracks().forEach((t) => t.stop())
+        streamRef.current = stream
+        v.srcObject = stream
+        await v.play()
+        frameTimeRef.current = -1
+        reconnectsRef.current++
+        setError(null)
+      } catch (e) {
+        console.warn('camera still away', e)
+      } finally {
+        still = 0
+        busy = false
+      }
+    }
+    const timer = setInterval(() => void check(), 1500)
+    return () => {
+      gone = true
+      clearInterval(timer)
+    }
+  }, [running])
 
   useEffect(() => {
     if (!running) return
@@ -366,11 +423,9 @@ export default function WebcamPanel({
         const framingNow = framingProblems(pose, focusRef.current)
         latestRef.current = { feature: user, framing: framingNow }
         target.userSeenAt = performance.now()
-        // You always face your own camera, so mirroring is only right when the
-        // reference dancer faces theirs.
         const mirrored =
           mirrorModeRef.current === 'auto'
-            ? target.facing !== 'back'
+            ? crossedSides(target.facing, target.flipped ?? false)
             : mirrorModeRef.current === 'mirror'
         const hold = target.hold
         const cmp = hold
@@ -444,7 +499,7 @@ export default function WebcamPanel({
         setFraming(latestRef.current?.framing ?? [])
         setMirroredNow(
           mirrorModeRef.current === 'auto'
-            ? targetRef.current.facing !== 'back'
+            ? crossedSides(targetRef.current.facing, targetRef.current.flipped ?? false)
             : mirrorModeRef.current === 'mirror',
         )
       }

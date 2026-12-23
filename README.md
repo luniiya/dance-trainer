@@ -222,8 +222,9 @@ previously on by default.
 
 Facing is now read off the pose: someone facing the camera has their anatomical
 left at a greater image x than their right, and turned away the order flips. So
-*Auto* mirrors only when the reference dancer faces their camera — you always
-face yours. Side-on frames report nothing and hold the last confident reading.
+*Auto* compares your left with their right when they face the camera, and the
+other way round when the video is shown flipped, so copying what is on screen,
+limb for limb on the same side, is always what scores. Side-on frames report nothing and hold the last confident reading.
 Manual *Mirror* and *Direct* remain for when it guesses wrong.
 
 ### Holding still should look still

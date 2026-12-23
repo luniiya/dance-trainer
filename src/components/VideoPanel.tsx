@@ -40,6 +40,8 @@ export interface TargetPose {
   time: number
   /** Which way the reference dancer is facing, or null when side-on. */
   facing: Facing | null
+  /** Whether the video is shown flipped; the landmarks never are. */
+  flipped?: boolean
   /** How each of the dancer's limbs is being matched by you right now. */
   mine?: { at: number; levels: Record<string, Level> }
   /** The pose being waited for in step-by-step mode. */
@@ -67,6 +69,8 @@ const AWAY_MS = 10000
 const growEnd = (level: number) => (Math.floor(level / 2) + 1) * GROW_S
 const growRate = (level: number) => (level % 2 ? 1 : 0.5)
 const growKey = (name: string) => `dance-level:${name}`
+/** Some videos come already mirrored, so each one keeps its own setting. */
+const mirrorKey = (name: string) => `dance-mirror:${name}`
 
 interface Lesson {
   part: number
@@ -269,7 +273,14 @@ export default function VideoPanel({
   const tsRef = useRef(0)
 
   const [modelState, setModelState] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [mirror, setMirror] = useState(true)
+  const [mirror, setMirrorState] = useState(true)
+  const setMirror = (on: boolean) => {
+    setMirrorState(on)
+    if (videoName) localStorage.setItem(mirrorKey(videoName), String(on))
+  }
+  useEffect(() => {
+    setMirrorState(!videoName || localStorage.getItem(mirrorKey(videoName)) !== 'false')
+  }, [videoName])
   const [ghost, setGhost] = useState(false)
   const [rate, setRate] = useState(1)
   const [loopA, setLoopA] = useState<number | null>(null)
@@ -288,6 +299,7 @@ export default function VideoPanel({
   handsOnRef.current = handsOn
   zoomModeRef.current = zoomMode
   mirrorRef.current = mirror
+  targetRef.current.flipped = mirror
 
   /** Re-frame from scratch: the old region no longer describes the subject. */
   const resetFraming = () => {
@@ -1283,7 +1295,12 @@ export default function VideoPanel({
       },
       rate: (r) => setRateAndApply(Math.max(0.25, Math.min(1, num(r, 'rate')))),
       togglespeed: () => setRateAndApply(rate === 1 ? 0.5 : 1),
-      mirror: (on) => setMirror(typeof on === 'boolean' ? on : !mirror),
+      // With a file name, sets it for a video that is not open.
+      mirror: (on, name) => {
+        const to = typeof on === 'boolean' ? on : !mirror
+        if (typeof name === 'string' && name !== videoName) localStorage.setItem(mirrorKey(name), String(to))
+        else setMirror(to)
+      },
       mode: (m, p) => {
         if (!['full', 'loop', 'steps', 'grow'].includes(m as string)) throw new Error('grow, steps, loop or full')
         startMode(m as Mode, typeof p === 'number' ? p - 1 : undefined)

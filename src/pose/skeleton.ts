@@ -292,6 +292,17 @@ export function facing(lm: NormalizedLandmark[]): Facing | null {
   return dx > 0 ? 'front' : 'back'
 }
 
+/**
+ * Whether your left side should be judged against the dancer's right.
+ *
+ * You copy what is on screen, limb for limb on the same side, and you see
+ * yourself as in a mirror. A dancer facing the camera is therefore crossed,
+ * unless the video itself is shown flipped; from behind it is the reverse.
+ */
+export function crossedSides(dancer: Facing | null, shownFlipped: boolean): boolean {
+  return (dancer !== 'back') !== shownFlipped
+}
+
 /** Torso centroid in normalized coords, or null if the torso isn't visible. */
 export function poseCenter(lm: NormalizedLandmark[]): [number, number] | null {
   const pts = [LM.lShoulder, LM.rShoulder, LM.lHip, LM.rHip].filter((i) => visible(lm[i]))
