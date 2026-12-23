@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { readFile, readdir, stat } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
@@ -11,8 +11,38 @@ const VIDEO_TYPES: Record<string, string> = {
   '.webm': 'video/webm',
   '.mov': 'video/quicktime',
   // Dancers tracked ahead of time by tools/precompute.py.
+  '.jpg': 'image/jpeg',
   '.json': 'application/json',
   '.bin': 'application/octet-stream',
+}
+
+/** What `tools/add` and `tools/precompute.py` left beside each video. */
+async function listVideos() {
+  const files = await readdir(VIDEO_DIR)
+  const json = async (name: string) => {
+    try {
+      return files.includes(name) ? JSON.parse(await readFile(join(VIDEO_DIR, name), 'utf8')) : {}
+    } catch {
+      return {} // half written
+    }
+  }
+  const videos = files.filter((f) => VIDEO_TYPES[extname(f).toLowerCase()]?.startsWith('video/') && !/\.(temp|f\d+)\./.test(f))
+  const list = await Promise.all(
+    videos.map(async (file) => {
+      const stem = basename(file, extname(file))
+      const [info, poses, at] = await Promise.all([json(`${stem}.info.json`), json(`${stem}.poses.json`), stat(join(VIDEO_DIR, file))])
+      return {
+        title: stem,
+        duration: 0,
+        ...info,
+        file,
+        addedAt: at.mtimeMs,
+        picture: files.includes(`${stem}.jpg`),
+        tracked: poses.totalFrames ? (poses.reached ?? poses.totalFrames) / poses.totalFrames : 0,
+      }
+    }),
+  )
+  return list.sort((a, b) => b.addedAt - a.addedAt)
 }
 
 /**
@@ -26,6 +56,11 @@ function localVideos(): Plugin {
     configureServer(server) {
       server.middlewares.use('/local-videos', async (req, res) => {
         try {
+          if ((req.url ?? '').split('?')[0] === '/') {
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(await listVideos()))
+            return
+          }
           // basename keeps the request inside the folder.
           const name = basename(decodeURIComponent((req.url ?? '').split('?')[0]))
           const type = VIDEO_TYPES[extname(name).toLowerCase()]

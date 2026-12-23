@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Adds a dance to the library: fetches it, makes its picture, tracks the dancers.
+
+Usage: tools/add <link or video name> [name] [--title T] [--by WHO] [--note N] [--mirrored]
+  tools/add https://… magnetic-tutorial --title Magnetic --by ILLIT --note "Slow tutorial" --mirrored
+  tools/add magnetic-tutorial          (finishes whatever is missing)
+"""
+import argparse, json, re, shutil, subprocess, sys
+from pathlib import Path
+
+VIDEOS = Path(__file__).resolve().parent.parent.parent / "videos"
+
+a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+a.add_argument("source")
+a.add_argument("name", nargs="?")
+a.add_argument("--title")
+a.add_argument("--by")
+a.add_argument("--note")
+a.add_argument("--mirrored", action="store_true", help="the video is already flipped, like a mirror")
+a.add_argument("--no-bake", action="store_true")
+a = a.parse_args()
+
+link = a.source.startswith(("http://", "https://"))
+name = a.name or (None if link else re.sub(r"\.mp4$", "", a.source))
+if not name or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+    sys.exit("give the video a short name in lowercase letters, digits and dashes")
+video = VIDEOS / f"{name}.mp4"
+if link and not video.exists():
+    ytdlp = ["yt-dlp"] if shutil.which("yt-dlp") else ["uvx", "yt-dlp"]
+    # The browser plays h264 everywhere, so prefer it over smaller formats.
+    subprocess.run([*ytdlp, "--no-playlist", "-f", "bv*[vcodec^=avc1][height<=1920]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
+                    "--merge-output-format", "mp4", "-o", str(VIDEOS / f"{name}.%(ext)s"), "--", a.source], check=True)
+if not video.exists():
+    sys.exit(f"no {video.name} in {VIDEOS}")
+
+info_file = VIDEOS / f"{name}.info.json"
+info = json.loads(info_file.read_text()) if info_file.exists() else {}
+info |= {k: v for k, v in {"title": a.title, "by": a.by, "note": a.note}.items() if v}
+if a.mirrored:
+    info["mirrored"] = True
+info.setdefault("title", name.replace("-", " ").capitalize())
+info["duration"] = float(subprocess.check_output(
+    ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)]))
+info_file.write_text(json.dumps(info, ensure_ascii=False, indent=1))
+
+picture = VIDEOS / f"{name}.jpg"
+if not picture.exists():
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(info["duration"] * 0.3), "-i", str(video),
+                    "-frames:v", "1", "-vf", "scale=720:720:force_original_aspect_ratio=increase", "-q:v", "3", str(picture)], check=True)
+
+poses = VIDEOS / f"{name}.poses.json"
+if not a.no_bake:
+    meta = json.loads(poses.read_text()) if poses.exists() else {}
+    if not meta or meta.get("reached", meta["totalFrames"]) < meta["totalFrames"]:
+        subprocess.run(["uv", "run", "-q", str(Path(__file__).parent / "precompute.py"), str(video)], check=True)
+print("ready:", video.name)

@@ -1171,3 +1171,136 @@ footer {
 .level .keys {
   float: right;
 }
+
+/* Picking page: the pictures are the page, so nothing boxes them in. */
+.songs {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 22px 6px 30px;
+  border-radius: 20px;
+}
+
+.songs.over {
+  outline: 2px dashed var(--accent);
+}
+
+.songs .library {
+  margin-top: 40px;
+}
+
+.songs .hint {
+  text-align: center;
+}
+
+.shelf {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 280px));
+  justify-content: center;
+  gap: 40px 44px;
+}
+
+.card {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 20px;
+  cursor: pointer;
+}
+
+.card:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 5px;
+}
+
+.cover {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #1e1e25;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cover.behind {
+  transform: rotate(4deg) translate(7px, -3px);
+  filter: brightness(0.75);
+}
+
+.cover.behind + .cover.behind {
+  transform: rotate(-4deg) translate(-7px, -3px);
+}
+
+.card:hover .cover:not(.behind) {
+  transform: translateY(-6px);
+}
+
+.song:hover .cover.behind {
+  transform: rotate(9deg) translate(20px, -5px);
+}
+
+.song:hover .cover.behind + .cover.behind {
+  transform: rotate(-9deg) translate(-20px, -5px);
+}
+
+.card-text {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 70px 18px 18px;
+  color: #fff;
+  font-size: 13px;
+  background: linear-gradient(transparent, rgba(8, 6, 12, 0.88));
+}
+
+.card-text b {
+  font-size: 21px;
+  line-height: 1.15;
+}
+
+.song .card-text b {
+  font-size: 32px;
+  letter-spacing: -0.02em;
+}
+
+.card-tag {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(8, 6, 12, 0.75);
+  border-radius: 99px;
+}
+
+.card-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 5px;
+  background: #ff2f6e;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover {
+    transition: none;
+  }
+}

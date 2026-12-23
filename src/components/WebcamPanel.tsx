@@ -167,8 +167,12 @@ export default function WebcamPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Leaving the page counts as stopping, so the practice is kept.
+  const stopRef = useRef(() => {})
+  stopRef.current = () => stop()
   useEffect(() => {
     return () => {
+      stopRef.current()
       landmarkerRef.current?.close()
       handsRef.current?.close()
       streamRef.current?.getTracks().forEach((t) => t.stop())

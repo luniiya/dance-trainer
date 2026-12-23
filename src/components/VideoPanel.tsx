@@ -27,6 +27,7 @@ import { sampleTrack, type PoseTrack } from '../pose/track'
 import { findSteps, toParts, type Part, type Step } from '../pose/steps'
 import { addPick, defaultDancer, loadPicks, pickAt, sampleDancer, savePicks, type BakedDancer, type Pick } from '../pose/baked'
 import { registerControls, registerState, run } from '../control'
+import { GROW_S, growEnd, growKey, growLevels, growRate } from '../lib/levels'
 import SectionList from './SectionList'
 import { activeSection, newSectionId, type Section, type SectionStat } from '../lib/library'
 
@@ -58,17 +59,11 @@ const COUNT_MS = 700
 /** Full song, one part on repeat, one move at a time, or a growing loop. */
 type Mode = 'full' | 'loop' | 'steps' | 'grow'
 
-/** The growing loop always starts at 0; every other level adds this much. */
-const GROW_S = 3
 /** Held on the first pose between laps, to get back into place. */
 const REST_MS = 2000
 /** Out of the camera's sight this long, and the music stops. */
 const AWAY_MS = 10000
 
-/** Levels alternate: slow, then full speed, then a longer loop. */
-const growEnd = (level: number) => (Math.floor(level / 2) + 1) * GROW_S
-const growRate = (level: number) => (level % 2 ? 1 : 0.5)
-const growKey = (name: string) => `dance-level:${name}`
 /** Some videos come already mirrored, so each one keeps its own setting. */
 const mirrorKey = (name: string) => `dance-mirror:${name}`
 
@@ -136,6 +131,8 @@ interface Props {
   /** Every dancer, tracked ahead of time; replaces live detection. */
   baked?: BakedDancer[] | null
   videoName?: string
+  /** The footage is already flipped, so Mirror starts off. */
+  alreadyMirrored?: boolean
 }
 
 
@@ -219,6 +216,7 @@ export default function VideoPanel({
   analysing,
   baked,
   videoName,
+  alreadyMirrored = false,
 }: Props) {
   const bakedRef = useRef<BakedDancer[] | null>(null)
   bakedRef.current = baked ?? null
@@ -279,8 +277,9 @@ export default function VideoPanel({
     if (videoName) localStorage.setItem(mirrorKey(videoName), String(on))
   }
   useEffect(() => {
-    setMirrorState(!videoName || localStorage.getItem(mirrorKey(videoName)) !== 'false')
-  }, [videoName])
+    const saved = videoName ? localStorage.getItem(mirrorKey(videoName)) : null
+    setMirrorState(saved === null ? !alreadyMirrored : saved === 'true')
+  }, [videoName, alreadyMirrored])
   const [ghost, setGhost] = useState(false)
   const [rate, setRate] = useState(1)
   const [loopA, setLoopA] = useState<number | null>(null)
@@ -463,7 +462,7 @@ export default function VideoPanel({
   const goToLevel = (n: number) => {
     const v = videoRef.current
     if (!v) return
-    const last = Math.ceil((v.duration || GROW_S) / GROW_S) * 2 - 1
+    const last = growLevels(v.duration) - 1
     const to = Math.max(0, Math.min(last, n))
     levelRef.current = to
     setLevel(to)

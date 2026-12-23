@@ -3,9 +3,11 @@ import VideoPanel, { type TargetPose } from './components/VideoPanel'
 import WebcamPanel from './components/WebcamPanel'
 import AccountBar from './components/AccountBar'
 import Library from './components/Library'
+import { DanceShelf, SongShelf } from './components/DanceShelf'
+import { bySong, listFolder, stemOf, type FolderDance } from './lib/folder'
 import ThemeSwitch from './theme'
 import { initShortcuts } from './shortcuts'
-import { T, L, useLangTick, LangGlobe } from './i18n'
+import { T, useLangTick, LangGlobe } from './i18n'
 import { LEVEL_COLORS, SIDE_COLORS } from './pose/skeleton'
 import type { Focus } from './pose/angles'
 import { loadBaked, type BakedDancer } from './pose/baked'
@@ -49,7 +51,26 @@ export default function App() {
   const [library, setLibrary] = useState<LibraryEntry[]>([])
   const [stats, setStats] = useState<Map<string, VideoStats>>(new Map())
   const [current, setCurrent] = useState<LibraryEntry | null>(null)
-  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [folder, setFolder] = useState<FolderDance[]>([])
+  // Pages: `/` has the songs, `/songs/x` the videos of one, `/dance/x` is where
+  // you dance. A loaded video always means the last one.
+  const [path, setPath] = useState(window.location.pathname)
+  // Known before the library has filed the video, which takes a while.
+  const [openName, setOpenName] = useState<string | null>(null)
+  const choosing = !src
+  useEffect(() => {
+    let gone = false
+    const look = () => void listFolder().then((f) => !gone && setFolder(f))
+    look()
+    // Kept fresh while on screen, so a dance being baked shows its progress.
+    const timer = choosing ? setInterval(look, 5000) : undefined
+    return () => {
+      gone = true
+      clearInterval(timer)
+    }
+  }, [choosing])
+  // Dances from the folder are on the shelf already.
+  const others = library.filter((e) => !folder.some((d) => d.file === e.name))
   const [focus, setFocus] = useState<Focus>('full')
   const [track, setTrack] = useState<PoseTrack | null>(null)
   const [analysing, setAnalysing] = useState<number | null>(null)
@@ -140,7 +161,7 @@ export default function App() {
     }
   }, [currentId])
 
-  const currentName = current?.name ?? null
+  const currentName = current?.name ?? openName
   useEffect(() => {
     let cancelled = false
     setBaked(null)
@@ -182,6 +203,21 @@ export default function App() {
     }
   }
 
+  /** The address follows the page, so Back and reload do what they should. */
+  const goTo = (to: string) => {
+    if (window.location.pathname + window.location.search !== to) window.history.pushState(null, '', to)
+    setPath(window.location.pathname)
+  }
+  const closeVideo = () => {
+    setSrc(null)
+    setCurrent(null)
+    setOpenName(null)
+  }
+  const leaveTo = (to: string) => {
+    goTo(to)
+    closeVideo()
+  }
+
   const play = (blob: Blob) => {
     setSrc((old) => {
       if (old) URL.revokeObjectURL(old)
@@ -189,14 +225,16 @@ export default function App() {
     })
   }
 
-  const loadFile = async (file: File | undefined | null) => {
+  const loadFile = async (file: File | undefined | null, address = '/?own') => {
     if (!file) return
     if (!file.type.startsWith('video/')) {
       alert('Please choose a video file')
       return
     }
+    goTo(address)
+    setCurrent(null)
+    setOpenName(file.name)
     play(file)
-    setLibraryOpen(false)
     const entry = await remember(file)
     setCurrent(entry)
     await refresh()
@@ -207,7 +245,7 @@ export default function App() {
     }
   }
 
-  // `?video=name.mp4` opens a file from the local videos folder (dev server only).
+  // `/dance/name` opens a file from the local videos folder (dev server only).
   const autoLoadedRef = useRef(false)
   const openLocal = async (name: string) => {
       const res = await fetch(`/local-videos/${encodeURIComponent(name)}`)
@@ -215,15 +253,42 @@ export default function App() {
       const blob = await res.blob()
       // A stable modification time keeps it the same library entry every time.
       const lastModified = Date.parse(res.headers.get('Last-Modified') ?? '') || 0
-      await loadFile(new File([blob], name, { type: blob.type, lastModified }))
+      await loadFile(new File([blob], name, { type: blob.type, lastModified }), `/dance/${encodeURIComponent(stemOf(name))}`)
   }
-  useEffect(() => registerControls({ video: (name) => openLocal(String(name)) }))
+  const openShelf = (d: FolderDance) =>
+    void openLocal(d.file).catch((e) => console.error('could not open', d.file, e))
+  useEffect(() =>
+    registerControls({
+      video: (name) => openLocal(String(name)),
+      songs: () => leaveTo('/'),
+    }),
+  )
+  const followAddress = async () => {
+    const { pathname, search } = window.location
+    setPath(pathname)
+    const stem = /^\/dance\/([^/]+)/.exec(pathname)?.[1]
+    const name = stem
+      ? (await listFolder()).find((d) => stemOf(d.file) === decodeURIComponent(stem))?.file
+      : new URLSearchParams(search).get('video')
+    if (!import.meta.env.DEV || !name) return stem ? leaveTo('/') : closeVideo()
+    await openLocal(name)
+  }
+  const followRef = useRef(followAddress)
+  followRef.current = followAddress
   useEffect(() => {
-    const name = new URLSearchParams(window.location.search).get('video')
-    if (!import.meta.env.DEV || !name || autoLoadedRef.current) return
-    autoLoadedRef.current = true
-    openLocal(name).catch((e) => console.error('could not open local video', name, e))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const follow = () =>
+      void followRef.current().catch((e) => {
+        console.error('could not open local video', e)
+        window.history.replaceState(null, '', '/')
+        setPath('/')
+        closeVideo()
+      })
+    window.addEventListener('popstate', follow)
+    if (!autoLoadedRef.current) {
+      autoLoadedRef.current = true
+      follow()
+    }
+    return () => window.removeEventListener('popstate', follow)
   }, [])
 
   const openEntry = async (entry: LibraryEntry) => {
@@ -234,9 +299,9 @@ export default function App() {
       fileInputRef.current?.click()
       return
     }
+    goTo('/?own')
     play(blob)
     setCurrent(entry)
-    setLibraryOpen(false)
     await touch(entry.id)
     await refresh()
   }
@@ -265,36 +330,39 @@ export default function App() {
     await refresh()
   }
 
+  const dance = folder.find((d) => d.file === currentName)
+  const songs = bySong(folder)
+  const slug = /^\/songs\/([^/]+)/.exec(path)?.[1]
+  const song = songs.find((s) => (choosing ? slug && s.slug === decodeURIComponent(slug) : dance && s.dances.includes(dance)))
   useLangTick()
   return (
     <div className={`app turn-${pageRotation}`}>
       <LangGlobe />
       <header>
-        <h1>
-          Dance Trainer <span className="sub">{T('Load any dance video and follow the outline')}</span>
-        </h1>
-        {library.length > 0 && (
-          <button
-            className={`btn ${libraryOpen ? 'active' : ''}`}
-            onClick={() => setLibraryOpen(!libraryOpen)}
-            title={T('Dances you have opened before')}
-          >
-            {L(`Library (${library.length})`, `舞蹈库（${library.length}）`)}
+        {(!choosing || song) && (
+          <button className="btn" onClick={() => leaveTo(!choosing && song ? `/songs/${encodeURIComponent(song.slug)}` : '/')}>
+            {`← ${!choosing && song ? song.title : T('Songs')}`}
           </button>
         )}
-        <label className="btn primary upload">
-          {T(src ? 'Change video' : 'Load video')}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="video/*"
-            hidden
-            onChange={(e) => {
-              void loadFile(e.target.files?.[0])
-              e.target.value = ''
-            }}
-          />
-        </label>
+        <h1>
+          {choosing ? (song?.title ?? T('Pick a song')) : (dance?.note ?? dance?.title ?? currentName ?? '')}{' '}
+          {song?.by && <span className="sub">{song.by}</span>}
+        </h1>
+        {choosing && (
+          <label className="btn upload">
+            {T('Load video')}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="video/*"
+              hidden
+              onChange={(e) => {
+                void loadFile(e.target.files?.[0])
+                e.target.value = ''
+              }}
+            />
+          </label>
+        )}
         <button
           className={`btn ${orient === 'auto' ? '' : 'active'}`}
           onClick={() => chooseOrient(orient === 'auto' ? (((pageRotation + 90) % 360) as Rotation) : orient === 270 ? 'auto' : ((orient + 90) as Rotation))}
@@ -306,110 +374,103 @@ export default function App() {
         <AccountBar />
       </header>
 
-      {libraryOpen && library.length > 0 && (
-        <section className="library-panel">
-          <Library
-            entries={library}
-            stats={stats}
-            currentId={current?.id ?? null}
-            onOpen={(e) => void openEntry(e)}
-            onForget={(e) => void forgetEntry(e)}
-          />
-          <p className="hint library-note">
-            Videos are kept on this device only. Signed in, the list and your practice totals follow
-            you; the footage does not.
-          </p>
-        </section>
-      )}
-
-      <main className="panels">
-        {src ? (
-          <VideoPanel
-            src={src}
+      {src ? (
+        <>
+          <main className="panels">
+            <VideoPanel
+              src={src}
+              targetRef={targetRef}
+              sections={current?.sections ?? []}
+              sectionStats={current?.sectionStats}
+              onSectionsChange={(sections) => void updateSections(sections)}
+              focus={focus}
+              track={track}
+              onAnalyse={() => void analyse()}
+              analysing={analysing}
+              baked={baked}
+              videoName={currentName ?? undefined}
+              alreadyMirrored={dance?.mirrored}
+            />
+          <WebcamPanel
             targetRef={targetRef}
-            sections={current?.sections ?? []}
-            sectionStats={current?.sectionStats}
-            onSectionsChange={(sections) => void updateSections(sections)}
-            focus={focus}
-            track={track}
-            onAnalyse={() => void analyse()}
-            analysing={analysing}
-            baked={baked}
+            videoId={current?.id}
             videoName={current?.name}
+            onSectionPractice={(deltas) => void recordSectionPractice(deltas)}
+            focus={focus}
+            onFocusChange={setFocus}
+            initialRotation={seenRotation}
+            onOrientation={(r) => {
+              setSeenRotation(r)
+              localStorage.setItem('dance-seen-rotation', String(r))
+            }}
           />
-        ) : (
-          <section
-            className={`panel dropzone ${dragOver ? 'over' : ''}`}
-            onDragOver={(e) => {
-              e.preventDefault()
-              setDragOver(true)
-            }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault()
-              setDragOver(false)
-              void loadFile(e.dataTransfer.files?.[0])
-            }}
-          >
-            <div className="drop-inner">
-              <p>{T('Drop a dance video here, or load one from the top right')}</p>
-              <p className="hint">
-                {T('Solo or group video · click a dancer to follow them · pose detection runs locally, your video is never uploaded')}
-              </p>
+          </main>
+
+          <footer>
+            <span className="legend-group">
+              <span className="legend-title">{T('Reference')}</span>
+              <span className="legend-item">
+                <i style={{ background: SIDE_COLORS.left }} /> {T("dancer's left")}
+              </span>
+              <span className="legend-item">
+                <i style={{ background: SIDE_COLORS.right }} /> {T("dancer's right")}
+              </span>
+              <span className="legend-item">
+                <i style={{ background: SIDE_COLORS.center }} /> {T('torso')}
+              </span>
+            </span>
+            <span className="legend-group">
+              <span className="legend-title">{T('You')}</span>
+              <span className="legend-item">
+                <i style={{ background: LEVEL_COLORS.ok }} /> {T('matching')}
+              </span>
+              <span className="legend-item">
+                <i style={{ background: LEVEL_COLORS.warn }} /> {T('a bit off')}
+              </span>
+              <span className="legend-item">
+                <i style={{ background: LEVEL_COLORS.bad }} /> {T('way off')}
+              </span>
+              <span className="legend-item">
+                <i style={{ background: LEVEL_COLORS.na }} /> {T('not compared')}
+              </span>
+            </span>
+          </footer>
+        </>
+      ) : (
+        <section
+          className={`songs ${dragOver ? 'over' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragOver(true)
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setDragOver(false)
+            void loadFile(e.dataTransfer.files?.[0])
+          }}
+        >
+          {path.startsWith('/dance/') ? (
+            <p className="hint">{T('Opening…')}</p>
+          ) : song ? (
+            <DanceShelf dances={song.dances} onOpen={openShelf} />
+          ) : (
+            <>
+              <SongShelf songs={songs} onOpen={(s) => leaveTo(`/songs/${encodeURIComponent(s.slug)}`)} />
               <Library
-                entries={library}
+                entries={others}
                 stats={stats}
-                currentId={current?.id ?? null}
+                currentId={null}
                 onOpen={(e) => void openEntry(e)}
                 onForget={(e) => void forgetEntry(e)}
               />
-            </div>
-          </section>
-        )}
-        <WebcamPanel
-          targetRef={targetRef}
-          videoId={current?.id}
-          videoName={current?.name}
-          onSectionPractice={(deltas) => void recordSectionPractice(deltas)}
-          focus={focus}
-          onFocusChange={setFocus}
-          initialRotation={seenRotation}
-          onOrientation={(r) => {
-            setSeenRotation(r)
-            localStorage.setItem('dance-seen-rotation', String(r))
-          }}
-        />
-      </main>
-
-      <footer>
-        <span className="legend-group">
-          <span className="legend-title">{T('Reference')}</span>
-          <span className="legend-item">
-            <i style={{ background: SIDE_COLORS.left }} /> {T("dancer's left")}
-          </span>
-          <span className="legend-item">
-            <i style={{ background: SIDE_COLORS.right }} /> {T("dancer's right")}
-          </span>
-          <span className="legend-item">
-            <i style={{ background: SIDE_COLORS.center }} /> {T('torso')}
-          </span>
-        </span>
-        <span className="legend-group">
-          <span className="legend-title">{T('You')}</span>
-          <span className="legend-item">
-            <i style={{ background: LEVEL_COLORS.ok }} /> {T('matching')}
-          </span>
-          <span className="legend-item">
-            <i style={{ background: LEVEL_COLORS.warn }} /> {T('a bit off')}
-          </span>
-          <span className="legend-item">
-            <i style={{ background: LEVEL_COLORS.bad }} /> {T('way off')}
-          </span>
-          <span className="legend-item">
-            <i style={{ background: LEVEL_COLORS.na }} /> {T('not compared')}
-          </span>
-        </span>
-      </footer>
+              {folder.length + others.length === 0 && (
+                <p className="hint">{T('Drop a dance video here, or load one from the top right')}</p>
+              )}
+            </>
+          )}
+        </section>
+      )}
     </div>
   )
 }

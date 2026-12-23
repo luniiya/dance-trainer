@@ -2,7 +2,7 @@
 // Drives the open Dance Trainer page: tools/dance <command> [args...]
 const [cmd, ...raw] = process.argv.slice(2)
 if (!cmd) {
-  console.log('usage: dance <command> [args]\n  state | play | playcount | pause | toggle | seek <s> | seekby <s> | next | prev | back | rate <0.25-1> | mirror [bool] [video file]\n  mode grow [level] | mode full|loop|steps [part] | part <n> | skip\n  loop <a> <b> | loop off | dancer <id> | dancers | zoom off|fit|follow | video <file>\n  camera on|off | rotate auto|0|90|180|270 (camera) | orient auto|0|90|180|270 (page) | focus full|upper|lower | gestures [bool] | look (camera picture as JSON) | volume <0-100> | theme auto|light|dark')
+  console.log('usage: dance <command> [args]\n  state | play | playcount | pause | toggle | seek <s> | seekby <s> | next | prev | back | rate <0.25-1> | mirror [bool] [video file]\n  mode grow [level] | mode full|loop|steps [part] | part <n> | skip\n  loop <a> <b> | loop off | dancer <id> | dancers | zoom off|fit|follow | video <file> | songs\n  camera on|off | rotate auto|0|90|180|270 (camera) | orient auto|0|90|180|270 (page) | focus full|upper|lower | gestures [bool] | look (camera picture as JSON) | volume <0-100> | theme auto|light|dark')
   process.exit(1)
 }
 const args = raw.map((a) => {
