@@ -28,6 +28,18 @@ const EDGE = 0.03
 /** Frames the body must lie the same way before the picture is turned. */
 const TURN_FRAMES = 15
 
+/**
+ * A folded duvet can look like a sleeper, but it does not move. Movement is
+ * looked for on a tiny grey copy, several times a second.
+ */
+const MOTION_W = 96
+const MOTION_EVERY_MS = 200
+/** Share of the body's pixels that must change for it to count as moving. */
+const MOTION_SHARE = 0.05
+const MOTION_HITS = 2
+/** How long something may look like a person without moving. */
+const DOUBT_MS = 2500
+
 export type Rotation = 0 | 90 | 180 | 270
 const ROTATIONS: Rotation[] = [0, 90, 270, 180]
 
@@ -71,6 +83,67 @@ export class WebcamView {
   private settled: Rotation | null = null
   private lastSeen = 0
   private lying = { turn: 0, frames: 0 }
+
+  private readonly small = document.createElement('canvas')
+  private readonly smallCtx = this.small.getContext('2d', { willReadFrequently: true })!
+  private grey: Float32Array | null = null
+  private greyAt = 0
+  private hits = 0
+  private alive = false
+  private doubtSince = 0
+  private foundAt = 0
+  private centre = { x: 0, y: 0 }
+
+  /** Whether this body has moved since it was first seen here. */
+  private isAlive(p: NormalizedLandmark[], now: number): boolean {
+    const w = MOTION_W
+    const h = Math.max(8, Math.round((MOTION_W * this.upright.height) / this.upright.width))
+    const xs = p.map((q) => q.x)
+    const ys = p.map((q) => q.y)
+    const x0 = Math.max(0, Math.min(...xs))
+    const x1 = Math.min(1, Math.max(...xs))
+    const y0 = Math.max(0, Math.min(...ys))
+    const y1 = Math.min(1, Math.max(...ys))
+    const c = { x: (p[11].x + p[12].x + p[23].x + p[24].x) / 4, y: (p[11].y + p[12].y + p[23].y + p[24].y) / 4 }
+    // Suddenly somewhere else means it is something else.
+    if (Math.hypot(c.x - this.centre.x, c.y - this.centre.y) > 0.25 || now - this.foundAt > 1500) this.doubt()
+    this.foundAt = now
+    this.centre = c
+    if (!this.alive && !this.doubtSince) this.doubtSince = now
+    if (this.alive || now - this.greyAt < MOTION_EVERY_MS) return this.alive
+
+    if (this.small.width !== w || this.small.height !== h) {
+      this.small.width = w
+      this.small.height = h
+      this.grey = null
+    }
+    this.smallCtx.drawImage(this.upright, 0, 0, w, h)
+    const d = this.smallCtx.getImageData(0, 0, w, h).data
+    const grey = new Float32Array(w * h)
+    for (let i = 0; i < grey.length; i++) grey[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) / 256
+    const old = now - this.greyAt < 1000 ? this.grey : null
+    this.grey = grey
+    this.greyAt = now
+    if (!old) return false
+    const diffs: number[] = []
+    for (let y = Math.floor(y0 * h); y < Math.ceil(y1 * h); y++) {
+      for (let x = Math.floor(x0 * w); x < Math.ceil(x1 * w); x++) diffs.push(grey[y * w + x] - old[y * w + x])
+    }
+    if (!diffs.length) return false
+    // The camera adjusting its exposure changes everything equally.
+    const shift = diffs.reduce((a, b) => a + b, 0) / diffs.length
+    const moved = diffs.filter((v) => Math.abs(v - shift) > 14).length / diffs.length
+    this.hits = moved > MOTION_SHARE ? this.hits + 1 : Math.max(0, this.hits - 0.25)
+    this.alive = this.hits >= MOTION_HITS
+    return this.alive
+  }
+
+  private doubt(): void {
+    this.alive = false
+    this.hits = 0
+    this.doubtSince = 0
+    this.grey = null
+  }
 
   setRotation(r: Rotation): void {
     if (r === this.rotation) return
@@ -117,7 +190,7 @@ export class WebcamView {
     else if (sure && dy < 0 && Math.abs(dy) > 1.7 * Math.abs(dx)) turn = 180
     if (!turn) {
       this.lying = { turn: 0, frames: 0 }
-      if (sure && dy > 1.7 * Math.abs(dx) && ++this.standing === TURN_FRAMES) {
+      if (sure && dy > 1.7 * Math.abs(dx) && ++this.standing === (this.settled === null || this.settled === this.rotation ? TURN_FRAMES : TURN_FRAMES * 4)) {
         this.settled = this.rotation
         this.onSettled?.(this.rotation)
       }
@@ -173,7 +246,7 @@ export class WebcamView {
         this.view = (this.view + 1) % views.length
         // Every crop failed this way up, so try the next one.
         // Once settled, though, someone leaving the frame is no reason to turn.
-        if (this.view === 0 && this.autoRotate && (this.settled === null || now - this.lastSeen > 30000)) {
+        if (this.view === 0 && this.autoRotate && (this.settled === null || now - this.lastSeen > 60000)) {
           this.setRotation(ROTATIONS[(ROTATIONS.indexOf(this.rotation) + 1) % ROTATIONS.length])
         }
         this.region = views[this.view]
@@ -181,13 +254,24 @@ export class WebcamView {
       return {}
     }
 
-    this.lost = 0
-    this.lastSeen = now
     const landmarks = local.map((p) => ({
       ...p,
       x: (r.x + p.x * r.w) / vw,
       y: (r.y + p.y * r.h) / vh,
     }))
+    if (!this.isAlive(landmarks, now)) {
+      // Not moving yet. Look elsewhere before long, or it hides the real dancer.
+      if (this.doubtSince && now - this.doubtSince > DOUBT_MS) {
+        this.doubt()
+        this.person = null
+        const views = searchViews(vw, vh)
+        this.view = (this.view + 1) % views.length
+        this.region = views[this.view]
+      }
+      return {}
+    }
+    this.lost = 0
+    this.lastSeen = now
     this.follow(local, r, vw, vh)
     this.checkUpright(landmarks, vw, vh)
     return { landmarks, world: res.worldLandmarks[0] }

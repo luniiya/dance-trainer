@@ -309,3 +309,34 @@ export function levelConnectionColors(
   }
   return out
 }
+
+/**
+ * Your levels, renamed to the dancer's own limbs, so they can be painted on
+ * them: facing each other, your left arm is judged against their right.
+ */
+export function levelsOnDancer(levels: Record<string, Level>, mirrored: boolean): Record<string, Level> {
+  const out: Record<string, Level> = { [HEAD]: levels[HEAD] ?? 'na' }
+  for (const b of BONES) out[mirrored ? b.mirror : b.name] = levels[b.name] ?? 'na'
+  return out
+}
+
+/** Drops changes too brief to be real, which would only flicker. */
+export class SteadyLevels {
+  private shown: Record<string, Level> = {}
+  private pending: Record<string, { level: Level; since: number }> = {}
+
+  /** `now` is in ms. */
+  update(levels: Record<string, Level>, now: number): Record<string, Level> {
+    for (const [k, level] of Object.entries(levels)) {
+      if (this.shown[k] === undefined || this.shown[k] === level) {
+        this.shown[k] = level
+        delete this.pending[k]
+      } else if (this.pending[k]?.level !== level) this.pending[k] = { level, since: now }
+      else if (now - this.pending[k].since > 180) {
+        this.shown[k] = level
+        delete this.pending[k]
+      }
+    }
+    return { ...this.shown }
+  }
+}

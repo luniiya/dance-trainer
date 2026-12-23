@@ -3,6 +3,8 @@ import { sampleTrack, type PoseTrack, type TrackFrame } from './track'
 /** Every dancer in a video, tracked ahead of time by tools/precompute.py. */
 export interface BakedDancer {
   id: number
+  /** Set once tools/members.py has worked out who is who. */
+  name?: string
   /** Seconds into the video where this track begins. */
   start: number
   end: number
@@ -18,7 +20,7 @@ interface Meta {
   totalFrames: number
   /** Frames finished so far; less than the total while still baking. */
   reached?: number
-  dancers: { id: number; firstFrame: number; frames: number; offset: number; height: number; x: number }[]
+  dancers: { id: number; name?: string; firstFrame: number; frames: number; offset: number; height: number; x: number }[]
 }
 
 const STRIDE = 33 * 6
@@ -43,6 +45,7 @@ export async function loadBaked(videoName: string): Promise<Baked | null> {
     if (meta.dancers.some((d) => d.offset + d.frames * STRIDE > all.length)) return null
     const dancers = meta.dancers.map((d) => ({
       id: d.id,
+      name: d.name,
       start: d.firstFrame / meta.fps,
       end: (d.firstFrame + d.frames) / meta.fps,
       height: d.height,
@@ -54,7 +57,9 @@ export async function loadBaked(videoName: string): Promise<Baked | null> {
       },
     }))
     const reached = meta.reached ?? meta.totalFrames
-    return { dancers, bakingUntil: reached < meta.totalFrames ? reached / meta.fps : null }
+    // Raw tracks change person mid-song, so members replace them entirely.
+    const members = dancers.filter((d) => d.name)
+    return { dancers: members.length ? members : dancers, bakingUntil: reached < meta.totalFrames ? reached / meta.fps : null }
   } catch (e) {
     console.error('could not load precomputed poses', e)
     return null

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { HandLandmarker, NormalizedLandmark, PoseLandmarker } from '@mediapipe/tasks-vision'
 import { createPoseLandmarker } from '../pose/landmarker'
 import { drawSkeleton, LEVEL_COLORS, LM } from '../pose/skeleton'
-import { computeAngles, compareAngles, compareToHistory, levelConnectionColors, dimmedSegments, HEAD, type Focus, type LagState, type PoseFeature } from '../pose/angles'
+import { computeAngles, compareAngles, levelsOnDancer, SteadyLevels, compareToHistory, levelConnectionColors, dimmedSegments, HEAD, type Focus, type LagState, type PoseFeature } from '../pose/angles'
 import { LandmarkSmoother } from '../pose/filter'
 import { WebcamView, type Rotation } from '../pose/webcamView'
 import { GestureReader, GESTURE_LABELS, type Gesture } from '../pose/gestures'
@@ -106,6 +106,7 @@ export default function WebcamPanel({
   const gesturesOnRef = useRef(true)
   gesturesOnRef.current = gesturesOn
   const gestureRef = useRef(new GestureReader())
+  const steadyRef = useRef(new SteadyLevels())
   const [holding, setHolding] = useState<{ gesture: Gesture; progress: number } | null>(null)
   // Share of recent camera frames with a body in them, for the state report.
   const seenRef = useRef(0)
@@ -232,6 +233,7 @@ export default function WebcamPanel({
       v.srcObject = stream
       await v.play()
       sessionRef.current = { startedAt: performance.now(), sum: 0, count: 0, best: 0 }
+      targetRef.current.userSeenAt = performance.now()
       setRunning(true)
     } catch (e) {
       console.error('webcam start failed', e)
@@ -276,6 +278,7 @@ export default function WebcamPanel({
     smootherRef.current.reset()
     view.reset()
     frameTimeRef.current = -1
+    targetRef.current.userSeenAt = undefined
     setRunning(false)
     setScore(null)
     setLag(null)
@@ -316,12 +319,17 @@ export default function WebcamPanel({
           handsRef.current,
           view.upright,
           pose,
-          playing || Boolean(targetRef.current.hold),
           performance.now() / 1000,
+          // The choreography itself is full of open palms and pointing.
+          (sign) =>
+            document.documentElement.dataset.lesson !== 'grow' ||
+            sign === 'good' ||
+            sign === 'back' ||
+            (sign === 'toggle' && !playing),
         )
         setHolding(g && g.progress > 0.2 && !g.fired ? { gesture: g.gesture, progress: g.progress } : null)
         if (g?.fired) {
-          const cmd = { toggle: 'togglecount', back: 'back', next: 'next' }[g.gesture]
+          const cmd = { toggle: 'togglecount', back: 'back', next: 'next', good: 'next' }[g.gesture]
           void run(cmd).catch(() => {})
         }
       }
@@ -348,7 +356,7 @@ export default function WebcamPanel({
           const ghost = ghostOf(hold.step.landmarks, hold.aspect, pose, cv.width / cv.height, mirrored)
           if (ghost) drawSkeleton(ctx, ghost, cv.width, cv.height, { color: 'rgba(255,255,255,0.55)', lineWidth: 16, glow: false })
           if (cmp.score !== null) {
-            hold.onScore(cmp.score, Object.values(cmp.levels).filter((l) => l === 'bad').length)
+            hold.onScore(cmp.score, Object.values(cmp.levels).filter((l) => l === 'bad').length, cmp.problems[0] ?? null)
           }
         }
         drawSkeleton(ctx, pose, cv.width, cv.height, {
@@ -358,6 +366,10 @@ export default function WebcamPanel({
           headColor: target.feature ? LEVEL_COLORS[cmp.levels[HEAD] ?? 'na'] : undefined,
           dimmed: dimmedSegments(focusRef.current),
         })
+        target.mine = {
+          at: performance.now(),
+          levels: steadyRef.current.update(levelsOnDancer(cmp.levels, mirrored), performance.now()),
+        }
         frameScore = cmp.score
         frameProblems = cmp.problems
         frameLag = cmp.lag
@@ -418,7 +430,7 @@ export default function WebcamPanel({
   }, [running, targetRef, view])
 
   return (
-    <section className="panel">
+    <section className={`panel webcam-panel ${running ? 'running' : ''}`}>
       <div className="panel-head">
         <h2>{T('You')}</h2>
         <span className="hint">{T(running ? 'Comparing live' : 'Turn on your camera to follow along')}</span>

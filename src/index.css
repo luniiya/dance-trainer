@@ -1037,3 +1037,133 @@ footer {
   animation: none;
   mix-blend-mode: normal;
 }
+
+/* Lessons on a turned page: dancer and camera are both tall, so side by side. */
+:root[data-lesson] .app.turn-90 .panels,
+:root[data-lesson] .app.turn-270 .panels {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.lesson em {
+  font-style: normal;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--warn);
+}
+
+/* While learning, the pictures get the screen and everything else steps back. */
+:root[data-lesson] .app {
+  padding: 4px;
+  gap: 4px;
+}
+
+:root[data-lesson] .app > header,
+:root[data-lesson] .app > footer,
+:root[data-lesson] .panel-head,
+:root[data-lesson] .lang-globe {
+  display: none;
+}
+
+:root[data-lesson] .panels {
+  gap: 4px;
+}
+
+:root[data-lesson] .panel {
+  padding: 0 0 6px;
+  gap: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+
+:root[data-lesson] .controls,
+:root[data-lesson] .transport {
+  padding: 0 6px;
+}
+
+/* Growing loop: where you are, readable from across the room. */
+.level {
+  padding: 4px 10px 0;
+}
+
+.level-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 14px;
+}
+
+.level-head b {
+  font-size: 32px;
+  color: var(--accent);
+}
+
+.level-head span {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.level small {
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.level-bar {
+  display: flex;
+  gap: 2px;
+  margin: 6px 0;
+}
+
+.level-bar i {
+  flex: 1;
+  height: 12px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+.level-bar .done {
+  background: var(--accent);
+}
+
+.level-bar .now {
+  flex: 4;
+  box-shadow: 0 0 0 2px var(--text);
+}
+
+.level-bar .half {
+  background: linear-gradient(90deg, var(--accent) 50%, color-mix(in srgb, var(--text) 16%, transparent) 50%);
+}
+
+.away {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(11, 11, 15, 0.7);
+  font-size: 34px;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Growing loop: the dancer gets the whole screen and wears your mistakes. The
+   camera keeps running unseen; only its hand-sign bubble shows through. */
+:root[data-lesson='grow'] .panels:has(.webcam-panel.running) {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+:root[data-lesson='grow'] .webcam-panel.running {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+:root[data-lesson='grow'] .webcam-panel.running .gesture-hold {
+  visibility: visible;
+}

@@ -7,17 +7,17 @@ import { cropForHand, LM } from './skeleton'
  * Only a hand that is raised and still is looked at, so ordinary dancing costs
  * nothing and rarely triggers anything.
  */
-export type Gesture = 'toggle' | 'back' | 'next'
+export type Gesture = 'toggle' | 'back' | 'next' | 'good'
 
 export const GESTURE_LABELS: Record<Gesture, string> = {
   toggle: '✋ Play / pause',
   back: '✌️ Go back',
   next: '☝️ Next',
+  good: '👍 Got it',
 }
 
-const HOLD_S = 0.8
-/** Choreography has open palms too, so interrupting it takes longer. */
-const HOLD_PLAYING_S = 1.3
+/** Long enough that a pose held in the dance does not count. */
+const HOLD_S = 3
 const COOLDOWN_S = 2
 const LOOK_EVERY_S = 0.1
 const CROP = 224
@@ -44,8 +44,8 @@ export class GestureReader {
     hands: HandLandmarker,
     picture: HTMLCanvasElement,
     lm: NormalizedLandmark[] | undefined,
-    playing: boolean,
     now: number,
+    allow: (g: Gesture) => boolean = () => true,
   ): Holding | null {
     if (now < this.readyAt) return null
     if (now < this.lookAt) return this.last
@@ -59,7 +59,7 @@ export class GestureReader {
       for (const side of ['left', 'right'] as const) {
         const [s, e, r] =
           side === 'left' ? [LM.lShoulder, LM.lElbow, LM.lWrist] : [LM.rShoulder, LM.rElbow, LM.rWrist]
-        const raised = lm[r].y < lm[e].y && lm[r].y * h < lm[s].y * h + width * 0.3
+        const raised = lm[r].y < lm[e].y && lm[r].y * h < lm[s].y * h + width * 0.7
         if (!raised || (lm[r].visibility ?? 1) < 0.4) continue
         const box = cropForHand(lm, side, w, h)
         if (!box) continue
@@ -67,7 +67,7 @@ export class GestureReader {
         this.canvas.getContext('2d')!.drawImage(picture, box.x, box.y, box.size, box.size, 0, 0, CROP, CROP)
         const hand = hands.detectForVideo(this.canvas, ++this.stamp).landmarks[0]
         const gesture = hand && readHand(hand)
-        if (gesture) {
+        if (gesture && allow(gesture)) {
           seen = { gesture, x: lm[r].x * w, y: lm[r].y * h }
           break
         }
@@ -91,7 +91,7 @@ export class GestureReader {
       this.since = now
       this.anchor = { x: seen.x, y: seen.y }
     }
-    const progress = Math.min(1, (now - this.since) / (playing ? HOLD_PLAYING_S : HOLD_S))
+    const progress = Math.min(1, (now - this.since) / HOLD_S)
     if (progress >= 1) {
       this.current = null
       this.last = null
@@ -107,7 +107,7 @@ export class GestureReader {
 function readHand(p: NormalizedLandmark[]): Gesture | null {
   const d = (a: number, b: number) => Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y)
   const palm = d(0, 9)
-  if (palm < 0.05 || p[9].y > p[0].y) return null
+  if (palm < 0.05) return null
   const out = [
     [8, 6],
     [12, 10],
@@ -115,6 +115,13 @@ function readHand(p: NormalizedLandmark[]): Gesture | null {
     [20, 18],
   ].map(([tip, joint]) => d(tip, 0) > d(joint, 0) * 1.12)
   const [index, middle, ring, pinky] = out
+  // Thumb straight up over a fist: the highest point, well clear of the knuckle.
+  if (!index && !middle && !ring && !pinky) {
+    const up = p[2].y - p[4].y
+    const highest = p.every((q, i) => i === 4 || q.y > p[4].y)
+    return highest && up > 0.75 * d(2, 4) && d(4, 5) > palm * 0.5 ? 'good' : null
+  }
+  if (p[9].y > p[0].y) return null
   if (index && middle && ring && pinky) return 'toggle'
   if (index && middle && !ring && !pinky) return 'back'
   if (index && !middle && !ring && !pinky) return 'next'
