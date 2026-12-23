@@ -78,6 +78,35 @@ header .sub {
   }
 }
 
+/* A laptop standing on its side: the page turns to stay readable. */
+.app.turn-90,
+.app.turn-270 {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 100vh;
+  height: 100vw;
+}
+
+.app.turn-90 {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.app.turn-270 {
+  transform: translate(-50%, -50%) rotate(270deg);
+}
+
+.app.turn-180 {
+  transform: rotate(180deg);
+}
+
+/* The camera picture is tall then, so it gets more of the room. */
+.app.turn-90 .panels,
+.app.turn-270 .panels {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 5fr) minmax(0, 6fr);
+}
+
 .panel {
   background: var(--panel);
   border: 1px solid var(--panel-border);
@@ -843,4 +872,71 @@ footer {
 /* The instruction is read from across the room, so it outweighs the chrome. */
 .checkup .hint {
   font-size: 16px;
+}
+
+.count-in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: min(40vh, 260px);
+  font-weight: 800;
+  color: var(--text);
+  text-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+.gesture-hold {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  min-width: 260px;
+  padding: 14px 20px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(11, 11, 15, 0.85);
+  font-size: 26px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.gesture-hold i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 6px;
+  background: var(--accent);
+}
+
+.lesson {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: rgba(11, 11, 15, 0.85);
+  border: 2px solid var(--panel-border);
+  pointer-events: none;
+}
+
+.lesson b {
+  font-size: 34px;
+}
+
+.lesson span {
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.lesson.wait {
+  border-color: var(--accent);
+}
+
+.lesson.wait b {
+  color: var(--accent);
 }

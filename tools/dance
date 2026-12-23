@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+// Drives the open Dance Trainer page: tools/dance <command> [args...]
+const [cmd, ...raw] = process.argv.slice(2)
+if (!cmd) {
+  console.log('usage: dance <command> [args]\n  state | play | playcount | pause | toggle | seek <s> | seekby <s> | next | prev | back | rate <0.25-1> | mirror [bool]\n  mode full|loop|steps [part] | part <n> | skip\n  loop <a> <b> | loop off | dancer <id> | dancers | zoom off|fit|follow | video <file>\n  camera on|off | rotate auto|0|90|180|270 (camera) | orient auto|0|90|180|270 (page) | focus full|upper|lower | gestures [bool]')
+  process.exit(1)
+}
+const args = raw.map((a) => {
+  if (a === 'true' || a === 'on') return true
+  if (a === 'false') return false
+  return a !== '' && !Number.isNaN(Number(a)) ? Number(a) : a
+})
+const base = process.env.DANCE_URL ?? 'http://127.0.0.1:5173'
+try {
+  const res = await fetch(`${base}/control`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Dance-Control': '1' },
+    body: JSON.stringify({ cmd, args }),
+  })
+  const out = await res.json()
+  if (!res.ok) throw new Error(out.error)
+  console.log(typeof out.result === 'string' ? out.result : JSON.stringify(out.result, null, 1))
+} catch (e) {
+  console.error(e.message)
+  process.exit(1)
+}

@@ -6,6 +6,9 @@ import Library from './components/Library'
 import { T, L, useLangTick, LangGlobe } from './i18n'
 import { LEVEL_COLORS, SIDE_COLORS } from './pose/skeleton'
 import type { Focus } from './pose/angles'
+import { loadBaked, type BakedDancer } from './pose/baked'
+import { registerControls } from './control'
+import type { Rotation } from './pose/webcamView'
 import { analyseVideo, packTrack, unpackTrack, type PoseTrack } from './pose/track'
 import {
   addSectionPractice,
@@ -30,6 +33,14 @@ import {
   type VideoStats,
 } from './playkitClient'
 
+type Orient = 'auto' | Rotation
+
+function readOrient(): Orient {
+  const saved = localStorage.getItem('dance-orient')
+  const n = Number(saved)
+  return saved !== null && (n === 0 || n === 90 || n === 180 || n === 270) ? n : 'auto'
+}
+
 export default function App() {
   const [src, setSrc] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
@@ -40,6 +51,7 @@ export default function App() {
   const [focus, setFocus] = useState<Focus>('full')
   const [track, setTrack] = useState<PoseTrack | null>(null)
   const [analysing, setAnalysing] = useState<number | null>(null)
+  const [baked, setBaked] = useState<BakedDancer[] | null>(null)
   const targetRef = useRef<TargetPose>({
     feature: null,
     history: [],
@@ -47,6 +59,25 @@ export default function App() {
     facing: null,
     sectionId: null,
   })
+  // A laptop on its side: the page turns, following what the camera sees.
+  const [orient, setOrient] = useState<Orient>(readOrient)
+  const [seenRotation, setSeenRotation] = useState<Rotation>(() => {
+    const r = Number(localStorage.getItem('dance-seen-rotation'))
+    return r === 90 || r === 180 || r === 270 ? r : 0
+  })
+  const pageRotation = orient === 'auto' ? seenRotation : orient
+  const chooseOrient = (o: Orient) => {
+    setOrient(o)
+    localStorage.setItem('dance-orient', String(o))
+  }
+  useEffect(() =>
+    registerControls({
+      orient: (o = 'auto') => {
+        if (!['auto', 0, 90, 180, 270].includes(o as string | number)) throw new Error('auto, 0, 90, 180 or 270')
+        chooseOrient(o as Orient)
+      },
+    }),
+  )
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -106,6 +137,19 @@ export default function App() {
     }
   }, [currentId])
 
+  const currentName = current?.name ?? null
+  useEffect(() => {
+    let cancelled = false
+    setBaked(null)
+    if (!currentName) return
+    void loadBaked(currentName).then((d) => {
+      if (!cancelled) setBaked(d)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [currentName])
+
   const analyse = async () => {
     if (!current || analysing != null) return
     const blob = await getVideo(current.id)
@@ -148,6 +192,25 @@ export default function App() {
     }
   }
 
+  // `?video=name.mp4` opens a file from the local videos folder (dev server only).
+  const autoLoadedRef = useRef(false)
+  const openLocal = async (name: string) => {
+      const res = await fetch(`/local-videos/${encodeURIComponent(name)}`)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const blob = await res.blob()
+      // A stable modification time keeps it the same library entry every time.
+      const lastModified = Date.parse(res.headers.get('Last-Modified') ?? '') || 0
+      await loadFile(new File([blob], name, { type: blob.type, lastModified }))
+  }
+  useEffect(() => registerControls({ video: (name) => openLocal(String(name)) }))
+  useEffect(() => {
+    const name = new URLSearchParams(window.location.search).get('video')
+    if (!import.meta.env.DEV || !name || autoLoadedRef.current) return
+    autoLoadedRef.current = true
+    openLocal(name).catch((e) => console.error('could not open local video', name, e))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const openEntry = async (entry: LibraryEntry) => {
     const blob = await getVideo(entry.id)
     if (!blob) {
@@ -189,7 +252,7 @@ export default function App() {
 
   useLangTick()
   return (
-    <div className="app">
+    <div className={`app turn-${pageRotation}`}>
       <LangGlobe />
       <header>
         <h1>
@@ -217,6 +280,13 @@ export default function App() {
             }}
           />
         </label>
+        <button
+          className={`btn ${orient === 'auto' ? '' : 'active'}`}
+          onClick={() => chooseOrient(orient === 'auto' ? (((pageRotation + 90) % 360) as Rotation) : orient === 270 ? 'auto' : ((orient + 90) as Rotation))}
+          title="Turn the page. Auto follows which way up the camera sees you."
+        >
+          {`⟳ ${orient === 'auto' ? 'Auto' : `${orient}°`}`}
+        </button>
         <AccountBar />
       </header>
 
@@ -248,6 +318,8 @@ export default function App() {
             track={track}
             onAnalyse={() => void analyse()}
             analysing={analysing}
+            baked={baked}
+            videoName={current?.name}
           />
         ) : (
           <section
@@ -285,6 +357,10 @@ export default function App() {
           onSectionPractice={(deltas) => void recordSectionPractice(deltas)}
           focus={focus}
           onFocusChange={setFocus}
+          onOrientation={(r) => {
+            setSeenRotation(r)
+            localStorage.setItem('dance-seen-rotation', String(r))
+          }}
         />
       </main>
 

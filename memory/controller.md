@@ -1,0 +1,9 @@
+---
+name: controller
+description: Driving the open page from a terminal, media keys or hand signs
+type: reference
+---
+
+- `tools/dance` with no arguments lists the commands. It posts to `/control` on the dev server, which relays to every open page; the first to answer wins, so keep one tab open. *(as of 2026-12-23)*
+- Media keys and KDE Connect go through the Media Session API in `VideoPanel.tsx`. *(as of 2026-12-23)*
+- Camera rotation (`rotate`) and page rotation (`orient`) are separate settings; the page follows the camera on auto. *(as of 2026-12-23)*

@@ -7,7 +7,10 @@ function getVision() {
   return visionPromise
 }
 
-export async function createPoseLandmarker(numPoses: number): Promise<PoseLandmarker> {
+export async function createPoseLandmarker(
+  numPoses: number,
+  minConfidence = 0.5,
+): Promise<PoseLandmarker> {
   const vision = await getVision()
   const options = {
     baseOptions: {
@@ -16,9 +19,9 @@ export async function createPoseLandmarker(numPoses: number): Promise<PoseLandma
     },
     runningMode: 'VIDEO' as const,
     numPoses,
-    minPoseDetectionConfidence: 0.5,
-    minPosePresenceConfidence: 0.5,
-    minTrackingConfidence: 0.5,
+    minPoseDetectionConfidence: minConfidence,
+    minPosePresenceConfidence: minConfidence,
+    minTrackingConfidence: minConfidence,
   }
   try {
     return await PoseLandmarker.createFromOptions(vision, options)

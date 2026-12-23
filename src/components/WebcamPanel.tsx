@@ -1,12 +1,42 @@
 import { T } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
-import type { PoseLandmarker } from '@mediapipe/tasks-vision'
+import type { HandLandmarker, NormalizedLandmark, PoseLandmarker } from '@mediapipe/tasks-vision'
 import { createPoseLandmarker } from '../pose/landmarker'
-import { drawSkeleton, LEVEL_COLORS } from '../pose/skeleton'
-import { computeAngles, compareToHistory, levelConnectionColors, dimmedSegments, HEAD, type Focus, type LagState, type PoseFeature } from '../pose/angles'
+import { drawSkeleton, LEVEL_COLORS, LM } from '../pose/skeleton'
+import { computeAngles, compareAngles, compareToHistory, levelConnectionColors, dimmedSegments, HEAD, type Focus, type LagState, type PoseFeature } from '../pose/angles'
 import { LandmarkSmoother } from '../pose/filter'
+import { WebcamView, type Rotation } from '../pose/webcamView'
+import { GestureReader, GESTURE_LABELS, type Gesture } from '../pose/gestures'
+import { createHandLandmarker } from '../pose/landmarker'
+import { readState, registerControls, registerState, run } from '../control'
 import { framingProblems } from '../pose/checkup'
 import Checkup from './Checkup'
+
+/** The pose to copy, drawn over the dancer at their own size and place. */
+function ghostOf(
+  target: NormalizedLandmark[],
+  targetAspect: number,
+  me: NormalizedLandmark[],
+  aspect: number,
+  mirrored: boolean,
+): NormalizedLandmark[] | null {
+  const torso = (lm: NormalizedLandmark[], a: number) => {
+    const hx = ((lm[LM.lHip].x + lm[LM.rHip].x) / 2) * a
+    const hy = (lm[LM.lHip].y + lm[LM.rHip].y) / 2
+    const sx = ((lm[LM.lShoulder].x + lm[LM.rShoulder].x) / 2) * a
+    const sy = (lm[LM.lShoulder].y + lm[LM.rShoulder].y) / 2
+    return { hx, hy, size: Math.hypot(sx - hx, sy - hy) }
+  }
+  const from = torso(target, targetAspect)
+  const to = torso(me, aspect)
+  if (from.size < 0.02 || to.size < 0.02) return null
+  const k = to.size / from.size
+  return target.map((p) => ({
+    ...p,
+    x: (to.hx + (p.x * targetAspect - from.hx) * k * (mirrored ? -1 : 1)) / aspect,
+    y: to.hy + (p.y - from.hy) * k,
+  }))
+}
 
 /** Whether to mirror the comparison; 'auto' follows the reference's facing. */
 type MirrorMode = 'auto' | 'mirror' | 'direct'
@@ -31,6 +61,8 @@ interface Props {
   /** Which half of the body is being practised. */
   focus: Focus
   onFocusChange: (focus: Focus) => void
+  /** Which way up the laptop is, once a standing body has shown it. */
+  onOrientation?: (r: Rotation) => void
 }
 
 export default function WebcamPanel({
@@ -40,7 +72,11 @@ export default function WebcamPanel({
   onSectionPractice,
   focus,
   onFocusChange,
+  onOrientation,
 }: Props) {
+  const orientationRef = useRef(onOrientation)
+  orientationRef.current = onOrientation
+  const handsRef = useRef<HandLandmarker | null>(null)
   const focusRef = useRef<Focus>('full')
   focusRef.current = focus
   // Per-phrase totals for this session, plus the clock used to charge time to
@@ -56,6 +92,17 @@ export default function WebcamPanel({
   // The lag estimate persists between frames so it can settle.
   const lagStateRef = useRef<LagState>({ lag: 0 })
   const smootherRef = useRef(new LandmarkSmoother())
+  const [view] = useState(() => new WebcamView())
+  const frameTimeRef = useRef(-1)
+  const [rotation, setRotation] = useState<Rotation>(0)
+  const [autoRotate, setAutoRotate] = useState(true)
+  const [gesturesOn, setGesturesOn] = useState(true)
+  const gesturesOnRef = useRef(true)
+  gesturesOnRef.current = gesturesOn
+  const gestureRef = useRef(new GestureReader())
+  const [holding, setHolding] = useState<{ gesture: Gesture; progress: number } | null>(null)
+  // Share of recent camera frames with a body in them, for the state report.
+  const seenRef = useRef(0)
   // Latest reading, so the guided check can sample without its own detector.
   const latestRef = useRef<{ feature: PoseFeature; framing: string[] } | null>(null)
   const lastUiRef = useRef(0)
@@ -98,20 +145,83 @@ export default function WebcamPanel({
   useEffect(() => {
     return () => {
       landmarkerRef.current?.close()
+      handsRef.current?.close()
       streamRef.current?.getTracks().forEach((t) => t.stop())
     }
   }, [])
+
+  const turn = (r: Rotation | 'auto') => {
+    view.autoRotate = r === 'auto'
+    setAutoRotate(view.autoRotate)
+    if (r !== 'auto') {
+      view.setRotation(r)
+      onOrientation?.(r)
+    }
+  }
+
+  useEffect(() => {
+    view.onRotate = (r) => {
+      smootherRef.current.reset()
+      setRotation(r)
+    }
+    view.onSettled = (r) => orientationRef.current?.(r)
+    return () => {
+      view.onRotate = null
+      view.onSettled = null
+    }
+  }, [view])
+
+  // Re-registered every render, so the handlers always see current state.
+  useEffect(() =>
+    registerControls({
+      camera: (on = true) => {
+        if (on === true && !running) return start()
+        if (on !== true && running) stop()
+      },
+      rotate: (r = 'auto') => {
+        if (!['auto', 0, 90, 180, 270].includes(r as string | number)) throw new Error('auto, 0, 90, 180 or 270')
+        turn(r as Rotation | 'auto')
+      },
+      focus: (f) => {
+        if (!['full', 'upper', 'lower'].includes(f as string)) throw new Error('full, upper or lower')
+        onFocusChange(f as Focus)
+      },
+      gestures: (on = true) => setGesturesOn(on === true),
+    }),
+  )
+  useEffect(() =>
+    registerState('camera', () => ({
+      running,
+      error,
+      rotation,
+      autoRotate,
+      focus,
+      gestures: gesturesOn,
+      bodySeen: Math.round(seenRef.current * 100),
+      score,
+      lag,
+      framing,
+      problems,
+    })),
+  )
 
   const start = async () => {
     setStarting(true)
     setError(null)
     try {
-      landmarkerRef.current ??= await createPoseLandmarker(1)
+      landmarkerRef.current ??= await createPoseLandmarker(1, 0.4)
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 960 }, height: { ideal: 540 }, facingMode: 'user' },
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
         audio: false,
       })
       streamRef.current = stream
+      // Hand signs are an extra: the camera must not wait for them or fail with them.
+      if (!handsRef.current) {
+        createHandLandmarker(1).then(
+          (h) => (handsRef.current = h),
+          (e) => console.error('hand signs unavailable', e),
+        )
+      }
       const v = videoRef.current!
       v.srcObject = stream
       await v.play()
@@ -158,6 +268,8 @@ export default function WebcamPanel({
     lagRef.current = null
     lagStateRef.current = { lag: 0 }
     smootherRef.current.reset()
+    view.reset()
+    frameTimeRef.current = -1
     setRunning(false)
     setScore(null)
     setLag(null)
@@ -176,19 +288,37 @@ export default function WebcamPanel({
       const lmk = landmarkerRef.current
       if (!v || !cv || !lmk || v.readyState < 2 || v.videoWidth === 0) return
 
-      const res = lmk.detectForVideo(v, performance.now())
-      if (cv.width !== v.videoWidth || cv.height !== v.videoHeight) {
-        cv.width = v.videoWidth
-        cv.height = v.videoHeight
+      // The screen refreshes faster than the camera; do not redo the same frame.
+      if (v.currentTime === frameTimeRef.current) return
+      frameTimeRef.current = v.currentTime
+
+      const { landmarks: raw, world } = view.detect(lmk, v, performance.now())
+      seenRef.current += ((raw ? 1 : 0) - seenRef.current) * 0.05
+      if (cv.width !== view.upright.width || cv.height !== view.upright.height) {
+        cv.width = view.upright.width
+        cv.height = view.upright.height
       }
       const ctx = cv.getContext('2d')!
-      ctx.clearRect(0, 0, cv.width, cv.height)
+      ctx.drawImage(view.upright, 0, 0)
 
-      const raw = res.landmarks[0]
-      const world = res.worldLandmarks[0]
       // Steady the landmarks before anything reads them, so a body holding
       // still produces a still skeleton and a steady score.
       const pose = raw ? smootherRef.current.filter(raw, performance.now() / 1000) : undefined
+      if (gesturesOnRef.current && handsRef.current) {
+        const playing = (readState().video as { playing?: boolean } | undefined)?.playing ?? false
+        const g = gestureRef.current.read(
+          handsRef.current,
+          view.upright,
+          pose,
+          playing || Boolean(targetRef.current.hold),
+          performance.now() / 1000,
+        )
+        setHolding(g && g.progress > 0.2 && !g.fired ? { gesture: g.gesture, progress: g.progress } : null)
+        if (g?.fired) {
+          const cmd = { toggle: 'togglecount', back: 'back', next: 'next' }[g.gesture]
+          void run(cmd).catch(() => {})
+        }
+      }
       const target = targetRef.current
       let frameScore: number | null = null
       let frameProblems: string[] = []
@@ -203,7 +333,17 @@ export default function WebcamPanel({
           mirrorModeRef.current === 'auto'
             ? target.facing !== 'back'
             : mirrorModeRef.current === 'mirror'
-        const cmp = compareToHistory(user, target.history, target.time, mirrored, lagStateRef.current, focusRef.current)
+        const hold = target.hold
+        const cmp = hold
+          ? { ...compareAngles(user, hold.step.feature, mirrored, focusRef.current), lag: null }
+          : compareToHistory(user, target.history, target.time, mirrored, lagStateRef.current, focusRef.current)
+        if (hold) {
+          const ghost = ghostOf(hold.step.landmarks, hold.aspect, pose, cv.width / cv.height, mirrored)
+          if (ghost) drawSkeleton(ctx, ghost, cv.width, cv.height, { color: 'rgba(255,255,255,0.55)', lineWidth: 16, glow: false })
+          if (cmp.score !== null) {
+            hold.onScore(cmp.score, Object.values(cmp.levels).filter((l) => l === 'bad').length)
+          }
+        }
         drawSkeleton(ctx, pose, cv.width, cv.height, {
           color: LEVEL_COLORS.na,
           lineWidth: 7,
@@ -268,7 +408,7 @@ export default function WebcamPanel({
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [running, targetRef])
+  }, [running, targetRef, view])
 
   return (
     <section className="panel">
@@ -278,7 +418,8 @@ export default function WebcamPanel({
       </div>
 
       <div className="stage mirrored webcam-stage">
-        <video ref={videoRef} playsInline muted />
+        {/* Only a source: the canvas shows the picture the right way up. */}
+        <video ref={videoRef} playsInline muted style={{ opacity: 0 }} />
         <canvas ref={canvasRef} />
         {!running && (
           <div className="stage-overlay">
@@ -293,6 +434,12 @@ export default function WebcamPanel({
             {framing.map((f) => (
               <p key={f}>{T(f)}</p>
             ))}
+          </div>
+        )}
+        {running && gesturesOn && holding && (
+          <div className="gesture-hold">
+            <span>{GESTURE_LABELS[holding.gesture]}</span>
+            <i style={{ width: `${holding.progress * 100}%` }} />
           </div>
         )}
         {import.meta.env.DEV && running && checking && (
@@ -342,6 +489,20 @@ export default function WebcamPanel({
               {T('Check accuracy')}
             </button>
           )}
+          <button
+            className={`btn subtle ${autoRotate ? '' : 'active'}`}
+            onClick={() => turn(autoRotate ? (((rotation + 90) % 360) as Rotation) : rotation === 270 ? 'auto' : (((rotation + 90) % 360) as Rotation))}
+            title="Turn the camera picture, for a laptop standing on its side"
+          >
+            {`Rotate: ${autoRotate ? 'auto · ' : ''}${rotation}°`}
+          </button>
+          <button
+            className={`btn subtle ${gesturesOn ? 'active' : ''}`}
+            onClick={() => setGesturesOn(!gesturesOn)}
+            title="Raise a hand and hold it: open palm plays or pauses, two fingers go back, one finger skips ahead."
+          >
+            Hand signs
+          </button>
           {/* Auto is right almost always, so this is one button that reports
               what it decided rather than three that ask you to decide. */}
           <button

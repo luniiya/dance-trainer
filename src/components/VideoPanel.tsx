@@ -22,6 +22,9 @@ import { computeAngles, dimmedSegments, type Focus, type Landmark3, type PoseFea
 import { facing, type Facing } from '../pose/skeleton'
 import { LandmarkSmoother } from '../pose/filter'
 import { sampleTrack, type PoseTrack } from '../pose/track'
+import { findSteps, toParts, type Part, type Step } from '../pose/steps'
+import { addPick, defaultDancer, loadPicks, pickAt, sampleDancer, savePicks, type BakedDancer, type Pick } from '../pose/baked'
+import { registerControls, registerState, run } from '../control'
 import SectionList from './SectionList'
 import { activeSection, newSectionId, type Section, type SectionStat } from '../lib/library'
 
@@ -35,10 +38,56 @@ export interface TargetPose {
   time: number
   /** Which way the reference dancer is facing, or null when side-on. */
   facing: Facing | null
+  /** The pose being waited for in step-by-step mode. */
+  hold?: { step: Step; aspect: number; onScore: (score: number, wrong: number) => void } | null
 }
 
 /** Video seconds of lag the comparison will forgive. */
 const LAG_WINDOW_S = 1
+
+/** Seconds between count-in beats. */
+const COUNT_MS = 700
+
+/** Full song, one part on repeat, or one move at a time. */
+type Mode = 'full' | 'loop' | 'steps'
+
+interface Lesson {
+  part: number
+  step: number
+  phase: 'show' | 'wait' | 'review'
+  since: number
+  /** Time already spent on this move before the replay, in ms. */
+  waited: number
+  /** When the pose started matching, or 0. */
+  good: number
+}
+
+interface LessonView {
+  step: number
+  phase: Lesson['phase']
+  score: number | null
+}
+
+const HOLD_MS = 250
+const REPLAY_MS = 7000
+
+let audio: AudioContext | null = null
+/** You are watching your body, not the screen, so a hit is heard too. */
+function ding() {
+  try {
+    audio ??= new AudioContext()
+    const o = audio.createOscillator()
+    const g = audio.createGain()
+    o.frequency.value = 880
+    g.gain.setValueAtTime(0.2, audio.currentTime)
+    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.25)
+    o.connect(g).connect(audio.destination)
+    o.start()
+    o.stop(audio.currentTime + 0.25)
+  } catch {
+    // Sound is a bonus.
+  }
+}
 
 interface Props {
   src: string
@@ -51,6 +100,9 @@ interface Props {
   track?: PoseTrack | null
   onAnalyse?: () => void
   analysing?: number | null
+  /** Every dancer, tracked ahead of time; replaces live detection. */
+  baked?: BakedDancer[] | null
+  videoName?: string
 }
 
 
@@ -128,7 +180,15 @@ export default function VideoPanel({
   track,
   onAnalyse,
   analysing,
+  baked,
+  videoName,
 }: Props) {
+  const bakedRef = useRef<BakedDancer[] | null>(null)
+  bakedRef.current = baked ?? null
+  const picksRef = useRef<Pick[]>([])
+  const nameRef = useRef('')
+  const [countIn, setCountIn] = useState<number | null>(null)
+  const countTimerRef = useRef(0)
   const trackRef = useRef<PoseTrack | null>(null)
   trackRef.current = track ?? null
   const focusRef = useRef<Focus>('full')
@@ -255,6 +315,238 @@ export default function VideoPanel({
     setHandsOn(true)
   }
 
+  useEffect(() => {
+    nameRef.current = videoName ?? ''
+    picksRef.current = baked && videoName ? loadPicks(videoName) : []
+    lastTimeRef.current = -1
+  }, [baked, videoName])
+
+  const choose = (id: number, t: number) => {
+    picksRef.current = addPick(picksRef.current, { t: picksRef.current.length ? t : 0, id })
+    if (nameRef.current) savePicks(nameRef.current, picksRef.current)
+    smootherRef.current.reset()
+    resetFraming()
+    targetRef.current.history = []
+    lastTimeRef.current = -1
+    const again = modeRef.current
+    buildParts()
+    if (again !== 'full' && partsRef.current.length) startMode(again)
+  }
+  // --- Learning modes ---------------------------------------------------
+  const [mode, setMode] = useState<Mode>('full')
+  const modeRef = useRef<Mode>('full')
+  const [parts, setParts] = useState<Part[]>([])
+  const partsRef = useRef<Part[]>([])
+  const [part, setPart] = useState(0)
+  const [lesson, setLesson] = useState<LessonView | null>(null)
+  const lessonRef = useRef<Lesson | null>(null)
+
+  const buildParts = () => {
+    const v = videoRef.current
+    if (!baked || !v?.duration) return []
+    const fallback = defaultDancer(baked)
+    const built = toParts(findSteps(baked, (t) => pickAt(picksRef.current, t) ?? fallback, v.duration))
+    partsRef.current = built
+    setParts(built)
+    return built
+  }
+
+  const leaveLesson = () => {
+    lessonRef.current = null
+    targetRef.current.hold = null
+    setLesson(null)
+  }
+
+  const showStep = (p: number, i: number, waited = 0) => {
+    const v = videoRef.current
+    const at = partsRef.current[p]
+    if (!v || !at) return
+    targetRef.current.hold = null
+    lessonRef.current = { part: p, step: i, phase: 'show', since: performance.now(), waited, good: 0 }
+    setLesson({ step: i, phase: 'show', score: null })
+    v.currentTime = i === 0 ? at.start : at.steps[i - 1].t
+    setRateAndApply(0.5)
+    void v.play()
+  }
+
+  const startMode = (m: Mode, p = part) => {
+    const v = videoRef.current
+    if (!v) return
+    cancelCount()
+    leaveLesson()
+    if (m === 'full') {
+      modeRef.current = m
+      setMode(m)
+      setLoopA(null)
+      setLoopB(null)
+      setRateAndApply(1)
+      return
+    }
+    const all = partsRef.current.length ? partsRef.current : buildParts()
+    if (!all.length) throw new Error('this video has no precomputed dancers yet')
+    const n = Math.max(0, Math.min(all.length - 1, p))
+    modeRef.current = m
+    setMode(m)
+    setPart(n)
+    if (m === 'loop') {
+      setLoopA(all[n].start)
+      setLoopB(all[n].end)
+      setRateAndApply(0.5)
+      v.currentTime = all[n].start
+      playWithCount()
+    } else {
+      setLoopA(null)
+      setLoopB(null)
+      showStep(n, 0)
+    }
+  }
+
+  const skipStep = () => {
+    const l = lessonRef.current
+    if (l) advanceRef.current(l)
+  }
+
+  /** Next or previous: a move forward in a lesson, otherwise a whole part. */
+  const jump = (by: 1 | -1) => {
+    const v = videoRef.current
+    if (!v) return
+    if (by === 1 && lessonRef.current) {
+      skipStep()
+      return
+    }
+    if (mode !== 'full') {
+      startMode(mode, part + by)
+      return
+    }
+    const all = partsRef.current.length ? partsRef.current : buildParts()
+    const starts = all.map((p) => p.start)
+    const to =
+      by === 1
+        ? starts.find((t) => t > v.currentTime + 0.5)
+        : starts.filter((t) => t < v.currentTime - 2).pop()
+    v.currentTime = to ?? Math.max(0, Math.min(v.duration || 0, v.currentTime + by * 8))
+  }
+
+  /** The pose was hit (or skipped): next move, or a run-through of the part. */
+  const advance = (l: Lesson) => {
+    const v = videoRef.current
+    const at = partsRef.current[l.part]
+    if (!v || !at) return
+    targetRef.current.hold = null
+    if (l.phase === 'review') {
+      if (l.part + 1 < partsRef.current.length) {
+        setPart(l.part + 1)
+        showStep(l.part + 1, 0)
+      } else startMode('full')
+      return
+    }
+    if (l.step + 1 < at.steps.length) {
+      showStep(l.part, l.step + 1)
+      return
+    }
+    lessonRef.current = { ...l, phase: 'review' }
+    setLesson({ step: l.step, phase: 'review', score: null })
+    v.currentTime = at.start
+    setRateAndApply(0.75)
+    playWithCount()
+  }
+  const advanceRef = useRef(advance)
+  advanceRef.current = advance
+  const showStepRef = useRef(showStep)
+  showStepRef.current = showStep
+
+  useEffect(() => {
+    let raf = 0
+    const tick = () => {
+      raf = requestAnimationFrame(tick)
+      const l = lessonRef.current
+      const v = videoRef.current
+      const at = l && partsRef.current[l.part]
+      if (!l || !v || !at) return
+      if (l.phase === 'review') {
+        if (v.currentTime >= at.end) advanceRef.current(l)
+        return
+      }
+      const step = at.steps[l.step]
+      const now = performance.now()
+      if (l.phase === 'show') {
+        if (v.currentTime < step.t || v.seeking) return
+        v.pause()
+        v.currentTime = step.t
+        l.phase = 'wait'
+        l.since = now
+        setLesson({ step: l.step, phase: 'wait', score: null })
+        targetRef.current.hold = {
+          step,
+          aspect: v.videoWidth / v.videoHeight,
+          onScore: (score, wrong) => {
+            const t = performance.now()
+            // Being stuck on one move forever teaches nothing, so it eases off.
+            const ease = Math.min(1, (l.waited + (t - l.since)) / 25000)
+            const passed = score >= step.need - 14 * ease && wrong <= 1 + Math.round(2 * ease)
+            l.good = passed ? l.good || t : 0
+            setLesson({ step: l.step, phase: 'wait', score })
+            if (l.good && t - l.good > HOLD_MS && lessonRef.current === l) {
+              ding()
+              advanceRef.current(l)
+            }
+          },
+        }
+        return
+      }
+      // Show the move again if it is not coming.
+      if (now - l.since > REPLAY_MS && !l.good) {
+        showStepRef.current(l.part, l.step, l.waited + now - l.since)
+      }
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [targetRef])
+
+  // Media keys, and phones through KDE Connect, reach the page this way.
+  useEffect(() => {
+    const ms = navigator.mediaSession
+    if (!ms) return
+    const send = (cmd: string, ...args: number[]) => void run(cmd, args).catch((e) => console.error(cmd, e))
+    const actions: [MediaSessionAction, MediaSessionActionHandler][] = [
+      ['play', () => send('play')],
+      ['pause', () => send('pause')],
+      ['previoustrack', () => send('prev')],
+      ['nexttrack', () => send('next')],
+      ['seekbackward', (d) => send('seekby', -(d.seekOffset ?? 5))],
+      ['seekforward', (d) => send('seekby', d.seekOffset ?? 5)],
+      ['seekto', (d) => d.seekTime != null && send('seek', d.seekTime)],
+    ]
+    for (const [a, h] of actions) ms.setActionHandler(a, h)
+    return () => {
+      for (const [a] of actions) ms.setActionHandler(a, null)
+    }
+  }, [])
+  useEffect(() => {
+    if (!navigator.mediaSession) return
+    const name = (videoName ?? 'Dance').replace(/\.[^.]+$/, '')
+    const artist =
+      mode === 'full'
+        ? 'Dance Trainer'
+        : `Part ${part + 1}/${parts.length}${mode === 'steps' && lesson ? ` · move ${lesson.step + 1}` : ''}`
+    navigator.mediaSession.metadata = new MediaMetadata({ title: name, artist })
+  }, [videoName, mode, part, parts.length, lesson])
+
+  // A different dancer or video means different moves.
+  useEffect(() => {
+    partsRef.current = []
+    setParts([])
+    setPart(0)
+    lessonRef.current = null
+    targetRef.current.hold = null
+    setLesson(null)
+    setMode('full')
+    modeRef.current = 'full'
+  }, [baked, src, targetRef])
+
+  const chooseRef = useRef(choose)
+  chooseRef.current = choose
+
   // Reset per-video state when the source changes.
   useEffect(() => {
     selCenterRef.current = null
@@ -289,7 +581,9 @@ export default function VideoPanel({
       const cv = canvasRef.current
       const fullLmk = fullLmkRef.current
       const cropLmk = cropLmkRef.current
-      if (!v || !cv || !fullLmk || !cropLmk || v.readyState < 2 || v.videoWidth === 0) return
+      const dancers = bakedRef.current
+      if (!v || !cv || v.readyState < 2 || v.videoWidth === 0) return
+      if (!dancers && (!fullLmk || !cropLmk)) return
       // Ease the zoom every frame, not just on frames that run detection —
       // otherwise it freezes mid-animation whenever the video is paused.
       applyZoom(lastPoseRef.current, v.videoWidth, v.videoHeight)
@@ -337,7 +631,7 @@ export default function VideoPanel({
       // otherwise lock a default box on the click and let the crop pass find
       // the dancer there — that is the only way to follow someone the
       // whole-frame detector never reports.
-      if (click) {
+      if (click && !dancers && fullLmk) {
         missRef.current = 0
         const full = fullLmk.detectForVideo(drawFrame(null), stamp()).landmarks
         const idx = pickPose(full, null, click)
@@ -365,13 +659,32 @@ export default function VideoPanel({
 
       // An analysed dance needs no inference here at all — the reference never
       // changes, so it was worked out once and is simply read back.
-      const stored = trackRef.current ? sampleTrack(trackRef.current, v.currentTime) : null
+      const stored = trackRef.current && !dancers ? sampleTrack(trackRef.current, v.currentTime) : null
       if (stored) {
         selected = stored.landmarks as NormalizedLandmark[]
         selectedWorld = stored.world
       }
 
-      if (!stored && lockRef.current) {
+      if (dancers) {
+        const here = dancers
+          .map((d) => ({ id: d.id, frame: sampleDancer(d, v.currentTime) }))
+          .filter((d) => d.frame !== null)
+          .map((d) => ({ id: d.id, frame: d.frame!, lm: d.frame!.landmarks as NormalizedLandmark[] }))
+        if (click) {
+          const idx = pickPose(here.map((d) => d.lm), null, click)
+          if (idx >= 0) chooseRef.current(here[idx].id, v.currentTime)
+        }
+        const id = pickAt(picksRef.current, v.currentTime) ?? defaultDancer(dancers)
+        const mine = here.find((d) => d.id === id)
+        if (mine) {
+          selected = mine.lm
+          selectedWorld = Number.isNaN(mine.frame.world[0].x) ? null : mine.frame.world
+        }
+        others = here.filter((d) => d !== mine).map((d) => d.lm)
+        setPersonCount(here.length)
+      }
+
+      if (!dancers && cropLmk && !stored && lockRef.current) {
         const box = lockRef.current
         const res = cropLmk.detectForVideo(drawFrame(box), stamp())
         const local = res.landmarks[0]
@@ -393,7 +706,7 @@ export default function VideoPanel({
         }
       }
 
-      if (!stored && !lockRef.current) {
+      if (!dancers && fullLmk && !stored && !lockRef.current) {
         const res = fullLmk.detectForVideo(drawFrame(null), stamp())
         const poses = res.landmarks
         const idx = pickPose(poses, selCenterRef.current, null)
@@ -410,7 +723,7 @@ export default function VideoPanel({
       if (selected) {
         // The reference jitters for the same reason the webcam does, and its
         // noise feeds straight into the target angles.
-        if (!stored) selected = smootherRef.current.filter(selected, performance.now() / 1000)
+        if (!stored && !dancers) selected = smootherRef.current.filter(selected, performance.now() / 1000)
         selCenterRef.current = poseCenter(selected) ?? selCenterRef.current
         drawSkeleton(ctx, selected, vw, vh, {
           lineWidth: 7,
@@ -604,20 +917,20 @@ export default function VideoPanel({
 
   const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const cv = e.currentTarget
-    const rect = cv.getBoundingClientRect()
     if (!cv.width || !cv.height) return
+    // offsetX/Y are in the canvas's own space, so the mirror, the zoom and a
+    // turned page are already accounted for.
+    const rect = { width: cv.clientWidth, height: cv.clientHeight }
+    const { offsetX, offsetY } = e.nativeEvent
     // The canvas is letterboxed inside its box by object-fit: contain, so undo
     // the bars before normalizing or every click lands off the dancer.
     const scale = Math.min(rect.width / cv.width, rect.height / cv.height)
     const drawnW = cv.width * scale
     const drawnH = cv.height * scale
-    const px = e.clientX - rect.left - (rect.width - drawnW) / 2
-    const py = e.clientY - rect.top - (rect.height - drawnH) / 2
+    const px = offsetX - (rect.width - drawnW) / 2
+    const py = offsetY - (rect.height - drawnH) / 2
     if (px < 0 || py < 0 || px > drawnW || py > drawnH) return
-    let x = px / drawnW
-    const y = py / drawnH
-    if (mirror) x = 1 - x
-    clickRef.current = [x, y]
+    clickRef.current = [px / drawnW, py / drawnH]
   }
 
   const onTimeUpdate = () => {
@@ -635,6 +948,135 @@ export default function VideoPanel({
     if (v.paused) void v.play()
     else v.pause()
   }
+
+  const cancelCount = () => {
+    window.clearInterval(countTimerRef.current)
+    setCountIn(null)
+  }
+
+  /** 5, 6, 7, 8, then go: time to get back into place. */
+  const playWithCount = () => {
+    cancelCount()
+    videoRef.current?.pause()
+    let beat = 5
+    setCountIn(beat)
+    countTimerRef.current = window.setInterval(() => {
+      if (++beat <= 8) {
+        setCountIn(beat)
+        return
+      }
+      cancelCount()
+      void videoRef.current?.play()
+    }, COUNT_MS)
+  }
+
+  useEffect(() => () => window.clearInterval(countTimerRef.current), [])
+
+  // Re-registered every render, so the handlers always see current state.
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    const num = (x: unknown, name: string) => {
+      if (typeof x !== 'number' || !Number.isFinite(x)) throw new Error(`${name} must be a number`)
+      return x
+    }
+    return registerControls({
+      play: () => {
+        cancelCount()
+        if (lessonRef.current?.phase === 'wait') return showStep(lessonRef.current.part, lessonRef.current.step)
+        return v.play()
+      },
+      playcount: () => playWithCount(),
+      togglecount: () => {
+        const l = lessonRef.current
+        if (l?.phase === 'wait') showStep(l.part, l.step)
+        else if (countIn !== null || !v.paused) {
+          cancelCount()
+          v.pause()
+        } else if (l) void v.play()
+        else playWithCount()
+      },
+      next: () => jump(1),
+      prev: () => jump(-1),
+      pause: () => {
+        cancelCount()
+        v.pause()
+      },
+      toggle: () => togglePlay(),
+      seek: (t) => {
+        const to = Math.max(0, Math.min(v.duration || 0, num(t, 'time')))
+        // Practising parts, a seek means "take me to the part around there".
+        const p = mode === 'full' ? -1 : partsRef.current.findIndex((x) => to < x.end)
+        if (p >= 0) startMode(mode, p)
+        else v.currentTime = to
+      },
+      seekby: (d) => {
+        v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + num(d, 'seconds')))
+      },
+      back: () => {
+        const l = lessonRef.current
+        if (l) showStep(l.part, l.phase === 'review' ? l.step : Math.max(0, l.step - 1))
+        else v.currentTime = loopA ?? Math.max(0, v.currentTime - 8)
+      },
+      rate: (r) => setRateAndApply(Math.max(0.25, Math.min(1, num(r, 'rate')))),
+      togglespeed: () => setRateAndApply(rate === 1 ? 0.5 : 1),
+      mirror: (on) => setMirror(typeof on === 'boolean' ? on : !mirror),
+      mode: (m, p) => {
+        if (!['full', 'loop', 'steps'].includes(m as string)) throw new Error('full, loop or steps')
+        startMode(m as Mode, typeof p === 'number' ? p - 1 : part)
+      },
+      part: (p) => startMode(mode === 'full' ? 'steps' : mode, num(p, 'part') - 1),
+      skip: () => skipStep(),
+      loop: (a, b) => {
+        if (a === 'off' || a === undefined) {
+          setLoopA(null)
+          setLoopB(null)
+          return
+        }
+        const from = num(a, 'start')
+        const to = num(b, 'end')
+        if (to <= from) throw new Error('end must be after start')
+        setLoopA(from)
+        setLoopB(to)
+        v.currentTime = from
+      },
+      zoom: (m) => {
+        if (!['off', 'fit', 'follow'].includes(m as string)) throw new Error('off, fit or follow')
+        resetFraming()
+        setZoomMode(m as ZoomMode)
+      },
+      dancer: (id) => {
+        if (!baked?.some((d) => d.id === id)) throw new Error('no such dancer; try "dancers"')
+        choose(id as number, v.currentTime)
+      },
+      dancers: () =>
+        (baked ?? [])
+          .filter((d) => sampleDancer(d, v.currentTime))
+          .map((d) => {
+            const p = sampleDancer(d, v.currentTime)!.landmarks[0]
+            return { id: d.id, x: +(mirror ? 1 - p.x : p.x).toFixed(2), from: d.start, to: d.end }
+          }),
+    })
+  })
+  useEffect(() =>
+    registerState('video', () => ({
+      name: videoName ?? null,
+      playing: !(videoRef.current?.paused ?? true),
+      time: videoRef.current?.currentTime ?? 0,
+      duration,
+      rate,
+      mirror,
+      mode,
+      part: mode === 'full' ? null : part + 1,
+      parts: parts.map((p) => ({ from: +p.start.toFixed(1), to: +p.end.toFixed(1), moves: p.steps.length })),
+      lesson,
+      loop: loopA === null ? null : [loopA, loopB],
+      zoom: zoomMode,
+      precomputed: baked?.length ?? 0,
+      dancer: baked ? pickAt(picksRef.current, videoRef.current?.currentTime ?? 0) : null,
+      following: targetRef.current.feature !== null,
+    })),
+  )
 
   const setRateAndApply = (r: number) => {
     setRate(r)
@@ -715,6 +1157,21 @@ export default function VideoPanel({
         />
         <canvas ref={canvasRef} onClick={onCanvasClick} />
         </div>
+        {lesson && parts[part] && (
+          <div className={`lesson ${lesson.phase}`}>
+            <b>
+              {lesson.phase === 'show' && 'Watch'}
+              {lesson.phase === 'wait' && 'Your turn'}
+              {lesson.phase === 'review' && 'Now all together!'}
+            </b>
+            <span>
+              Part {part + 1}/{parts.length}
+              {lesson.phase !== 'review' && ` · move ${lesson.step + 1}/${parts[part].steps.length}`}
+              {lesson.phase === 'wait' && lesson.score !== null && ` · ${lesson.score}%`}
+            </span>
+          </div>
+        )}
+        {countIn !== null && <div className="count-in">{countIn}</div>}
       </div>
 
       <div className="transport">
@@ -736,6 +1193,42 @@ export default function VideoPanel({
         />
         <span className="time">{fmt(duration)}</span>
       </div>
+
+      {baked && (
+        <div className="controls">
+          <div className="ctrl-group">
+            {(
+              [
+                ['steps', 'Step by step', 'Shows one move, then waits until you do it'],
+                ['loop', 'Loop part', 'Repeats one part at half speed'],
+                ['full', 'Full song', 'Plays straight through'],
+              ] as const
+            ).map(([m, label, tip]) => (
+              <button key={m} className={`btn ${mode === m ? 'active' : ''}`} title={tip} onClick={() => startMode(m)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {mode !== 'full' && parts.length > 0 && (
+            <div className="ctrl-group">
+              <button className="btn" disabled={part === 0} onClick={() => startMode(mode, part - 1)}>
+                ◀
+              </button>
+              <span className="ctrl-label">
+                Part {part + 1}/{parts.length}
+              </span>
+              <button className="btn" disabled={part >= parts.length - 1} onClick={() => startMode(mode, part + 1)}>
+                ▶
+              </button>
+              {mode === 'steps' && (
+                <button className="btn subtle" onClick={skipStep}>
+                  Skip move
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="controls">
         <div className="ctrl-group">
@@ -778,7 +1271,7 @@ export default function VideoPanel({
               {T('Unlock')}
             </button>
           )}
-          {onAnalyse && (
+          {onAnalyse && !baked && (
             <button
               className={`btn subtle ${track ? 'active' : ''}`}
               onClick={onAnalyse}
