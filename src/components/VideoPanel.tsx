@@ -1404,7 +1404,7 @@ export default function VideoPanel({
               })}
             </div>
             <small>
-              {playing ? '👍 got it \u00a0 ✌️ go back' : 'Paused. Space to play'}
+              {playing ? '👍 got it \u00a0 ✌️ go back' : 'Paused. Hold 👍 to play'}
             </small>
             <small className="keys">space play · <Icon name="left" /> <Icon name="right" /> level · <Icon name="up" /> <Icon name="down" /> volume · R restart · S speed · M modes · Esc songs</small>
           </div>

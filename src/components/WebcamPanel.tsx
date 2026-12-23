@@ -405,13 +405,13 @@ export default function WebcamPanel({
           pose,
           view.gamma,
           performance.now() / 1000,
-          // Paused means practising a pose, which looks like any sign at all,
-          // so signs only count while the music plays.
-          (sign) => playing && (sign === 'good' || sign === 'back'),
+          // Paused means practising a pose, which can look like a palm or a V.
+          // A thumbs up does not turn up in dances, so it alone starts the music.
+          (sign) => sign === 'good' || (playing && sign === 'back'),
         )
         setHolding(g && g.progress > 0.2 && !g.fired ? { gesture: g.gesture, progress: g.progress } : null)
         if (g?.fired) {
-          const cmd = { toggle: 'togglecount', back: 'back', next: 'next', good: 'next' }[g.gesture]
+          const cmd = { toggle: 'togglecount', back: 'back', next: 'next', good: playing ? 'next' : 'togglecount' }[g.gesture]
           void run(cmd).catch(() => {})
         }
       }
