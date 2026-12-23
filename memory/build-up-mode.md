@@ -16,3 +16,4 @@ See [[controller]] and [[precomputed-dancers]].
 - Hand signs: the hand model needs room. A crop twice the old size read a real 👍 in 10 of 13 frames instead of 2, with no false signs in 40 dancing frames; gaps up to 0.6 s no longer cost hold time. In `src/pose/gestures.ts`. *(as of 2026-12-23)*
 - The loop no longer always starts at 0: it holds the last 3 s learnt plus 3 new ones (0-3, 0-6, 3-9, 6-12 …), then each half, then the whole dance, all slow then full speed. The user asked for this because the opening got all the practice. In `src/lib/levels.ts`. *(as of 2026-12-23)*
 - ✋ now also pauses while playing; a sign must be held still, so travelling dance hands reset it. *(as of 2026-12-23)*
+- The away pause is gone, see [[hand-signs]]. *(as of 2026-12-23)*

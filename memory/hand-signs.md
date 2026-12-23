@@ -10,3 +10,4 @@ type: fact
 
 See [[build-up-mode]].
 - ✋ no longer pauses in Build up, only un-pauses: the user found the dance kept pausing itself. Do not bring it back; pausing is Space or leaving the picture for 10 s. *(as of 2026-12-23, replaces the ✋ line above)*
+- Removed for good: pausing when nobody is seen, resuming on return, and ✋. They fired while the user stood there practising a paused pose. 👍 and ✌️ stay, only while the music plays. The user wants the other helpers kept. *(as of 2026-12-23, replaces the lines above)*

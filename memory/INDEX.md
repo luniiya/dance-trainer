@@ -5,4 +5,4 @@
 - [Camera reconnect](camera-reconnect.md): the camera drops when the laptop moves; the app reopens it
 - [Dance library](dance-library.md): song folders, page addresses, adding a dance
 - [Testing time](testing-time.md): 30 s of tests at most, fixes go live first
-- [Hand signs](hand-signs.md): which signs work when; ✋ must never pause during a dance
+- [Hand signs](hand-signs.md): thumbs up and V, only while playing; nothing seen by the camera pauses or resumes

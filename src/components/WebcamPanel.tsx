@@ -405,13 +405,9 @@ export default function WebcamPanel({
           pose,
           view.gamma,
           performance.now() / 1000,
-          // The choreography itself is full of open palms and pointing, so a
-          // palm can start the music but never stop it.
-          (sign) =>
-            document.documentElement.dataset.lesson !== 'grow' ||
-            sign === 'good' ||
-            sign === 'back' ||
-            (sign === 'toggle' && !playing),
+          // Paused means practising a pose, which looks like any sign at all,
+          // so signs only count while the music plays.
+          (sign) => playing && (sign === 'good' || sign === 'back'),
         )
         setHolding(g && g.progress > 0.2 && !g.fired ? { gesture: g.gesture, progress: g.progress } : null)
         if (g?.fired) {

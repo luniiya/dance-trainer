@@ -60,8 +60,6 @@ const COUNT_MS = 700
 
 /** Held on the first pose between laps, to get back into place. */
 const REST_MS = 2000
-/** Out of the camera's sight this long, and the music stops. */
-const AWAY_MS = 10000
 
 /** Some videos come already mirrored, so each one keeps its own setting. */
 const mirrorKey = (name: string) => `dance-mirror:${name}`
@@ -1163,8 +1161,6 @@ export default function VideoPanel({
 
   const restTimerRef = useRef(0)
   const restingRef = useRef(false)
-  const [away, setAway] = useState(false)
-  const awayRef = useRef(false)
   const playWithCountRef = useRef(playWithCount)
   playWithCountRef.current = playWithCount
 
@@ -1203,53 +1199,6 @@ export default function VideoPanel({
     if (startIn === 'full') playWithCountRef.current()
   }, [startIn, waitsForMoves, ready])
 
-  // Nobody there: stop, and count back in when they return.
-  useEffect(() => {
-    let idleAt = performance.now()
-    let backSince = 0
-    const show = (on: boolean) => {
-      awayRef.current = on
-      setAway(on)
-    }
-    const timer = window.setInterval(() => {
-      const v = videoRef.current
-      const seen = targetRef.current.userSeenAt
-      const now = performance.now()
-      if (!v || seen === undefined) {
-        // Camera off: there is no telling, so leave playback alone.
-        if (awayRef.current) show(false)
-        idleAt = now
-        return
-      }
-      const going = !v.paused || restingRef.current
-      if (awayRef.current) {
-        if (going) {
-          show(false)
-          idleAt = now
-          return
-        }
-        backSince = now - seen < 700 ? backSince || now : 0
-        if (backSince && now - backSince > 1500) {
-          show(false)
-          idleAt = now
-          playWithCountRef.current()
-        }
-        return
-      }
-      if (!going) {
-        idleAt = now
-        return
-      }
-      if (now - Math.max(seen, idleAt) < AWAY_MS) return
-      window.clearTimeout(restTimerRef.current)
-      restingRef.current = false
-      v.pause()
-      backSince = 0
-      show(true)
-    }, 250)
-    return () => window.clearInterval(timer)
-  }, [targetRef])
-
   // Re-registered every render, so the handlers always see current state.
   useEffect(() => {
     const v = videoRef.current
@@ -1284,8 +1233,6 @@ export default function VideoPanel({
       prev: () => jump(-1),
       pause: () => {
         cancelCount()
-        awayRef.current = false
-        setAway(false)
         v.pause()
       },
       toggle: () => togglePlay(),
@@ -1359,7 +1306,6 @@ export default function VideoPanel({
     registerState('video', () => ({
       name: videoName ?? null,
       playing: !(videoRef.current?.paused ?? true) || restingRef.current,
-      away,
       level: mode === 'grow' ? { level: level + 1, of: growLevels(duration), from: stage.start, until: stage.end, name: stage.name, speed: growRate(level) } : null,
       time: videoRef.current?.currentTime ?? 0,
       duration,
@@ -1458,9 +1404,7 @@ export default function VideoPanel({
               })}
             </div>
             <small>
-              {targetRef.current.userSeenAt !== undefined && performance.now() - targetRef.current.userSeenAt > 2500
-                ? '📷 I can’t see you'
-                : '👍 got it \u00a0 ✌️ go back' + (playing ? '' : ' \u00a0 ✋ play')}
+              {playing ? '👍 got it \u00a0 ✌️ go back' : 'Paused. Space to play'}
             </small>
             <small className="keys">space play · <Icon name="left" /> <Icon name="right" /> level · <Icon name="up" /> <Icon name="down" /> volume · R restart · S speed · M modes · Esc songs</small>
           </div>
@@ -1505,7 +1449,6 @@ export default function VideoPanel({
             {lesson.phase === 'wait' && lesson.fix && <em>Fix your {lesson.fix}</em>}
           </div>
         )}
-        {away && <div className="away">Paused. Step back in to keep going</div>}
         {countIn !== null && <div className="count-in">{countIn}</div>}
       </div>
 
