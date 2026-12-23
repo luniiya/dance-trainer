@@ -72,8 +72,8 @@ interface LessonView {
 const HOLD_MS = 250
 const REPLAY_MS = 7000
 
-/** Lesson clips, relative to the song. */
-const CLIP_LEVEL = 0.25
+/** Lesson clips, relative to the song: half speed sounds distorted, so barely there. */
+const CLIP_LEVEL = 0.05
 
 function savedVolume(): number {
   const v = Number(localStorage.getItem('dance-volume') ?? 0.3)
