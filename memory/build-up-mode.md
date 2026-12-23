@@ -13,3 +13,4 @@ type: decision
 See [[controller]] and [[precomputed-dancers]].
 - Sides: what is on screen decides. `crossedSides` in `src/pose/skeleton.ts` takes the Mirror button into account; before, copying a flipped video scored 43 instead of 100. *(as of 2026-12-23)*
 - Mirror is remembered per video (`dance-mirror:<file>`); already mirrored tutorials need it off. *(as of 2026-12-23)*
+- Hand signs: the hand model needs room. A crop twice the old size read a real 👍 in 10 of 13 frames instead of 2, with no false signs in 40 dancing frames; gaps up to 0.6 s no longer cost hold time. In `src/pose/gestures.ts`. *(as of 2026-12-23)*

@@ -21,6 +21,14 @@ const HOLD_S = 3
 const COOLDOWN_S = 2
 const LOOK_EVERY_S = 0.1
 const CROP = 256
+/** Blur hides a held hand for moments at a time; that long is forgiven. */
+const GAP_S = 0.6
+/**
+ * Room around the hand, in sizes of the usual crop. Measured on a real thumbs
+ * up: at 1 the model found 2 of 13, at 2 it found 10.
+ */
+const ROOM = 2
+const ROOM_RETRY = 1.5
 
 export interface Holding {
   gesture: Gesture
@@ -33,14 +41,14 @@ export class GestureReader {
   readonly canvas = document.createElement('canvas')
   private readonly ctx = this.canvas.getContext('2d', { willReadFrequently: true })!
   private current: Gesture | null = null
-  /** Seconds of the sign seen so far. A blurred frame drains it a little. */
+  /** Seconds the sign has been held, short gaps included. */
   private held = 0
   private seenAt = 0
   private readyAt = 0
   private lookAt = 0
   private stamp = 0
   private side: 'left' | 'right' = 'right'
-  private wide = false
+  private retry = false
   private last: Holding | null = null
   /** For tools/dance state: how often a raised hand could be read lately. */
   readonly stats = { raised: 0, hand: 0, sign: 0, px: 0 }
@@ -61,15 +69,14 @@ export class GestureReader {
 
     const seen = lm ? this.look(hands, picture, lm, gamma, allow) : null
     if (seen && seen === this.current) {
-      this.held += step
+      this.held += Math.min(GAP_S, now - this.seenAt)
       this.seenAt = now
     } else if (seen && this.held < 0.5) {
       this.current = seen
       this.held = step
       this.seenAt = now
-    } else {
-      // Missed, or briefly mistaken for another sign.
-      this.held -= step * (now - this.seenAt > 1 ? 3 : 0.5)
+    } else if (now - this.seenAt > GAP_S) {
+      this.held -= step * 2
     }
     if (!this.current || this.held <= 0) {
       this.current = null
@@ -112,8 +119,7 @@ export class GestureReader {
       if (!box) continue
       raisedAny = true
       this.stats.px = Math.round(box.size)
-      // Arms are tracked roughly when far away, so every other look is wider.
-      const grow = this.wide ? 1.5 : 1
+      const grow = this.retry ? ROOM_RETRY : ROOM
       const size = Math.min(box.size * grow, w, h)
       const x = Math.max(0, Math.min(w - size, box.x + (box.size - size) / 2))
       const y = Math.max(0, Math.min(h - size, box.y + (box.size - size) / 2))
@@ -130,7 +136,7 @@ export class GestureReader {
         break
       }
     }
-    if (raisedAny && !handAny) this.wide = !this.wide
+    if (raisedAny) this.retry = !handAny && !this.retry
     if (raisedAny) {
       this.stats.raised += (1 - this.stats.raised) * 0.05
       this.stats.hand += ((handAny ? 1 : 0) - this.stats.hand) * 0.05
