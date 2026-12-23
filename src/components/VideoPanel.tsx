@@ -72,6 +72,14 @@ interface LessonView {
 const HOLD_MS = 250
 const REPLAY_MS = 7000
 
+/** Lesson clips, relative to the song. */
+const CLIP_LEVEL = 0.25
+
+function savedVolume(): number {
+  const v = Number(localStorage.getItem('dance-volume') ?? 0.3)
+  return v >= 0 && v <= 1 ? v : 0.3
+}
+
 let audio: AudioContext | null = null
 /** You are watching your body, not the screen, so a hit is heard too. */
 function ding() {
@@ -79,12 +87,14 @@ function ding() {
     audio ??= new AudioContext()
     const o = audio.createOscillator()
     const g = audio.createGain()
-    o.frequency.value = 880
-    g.gain.setValueAtTime(0.2, audio.currentTime)
-    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.25)
+    o.frequency.value = 660
+    // Eased in: a tone that starts at full level clicks, which hurts in earbuds.
+    g.gain.setValueAtTime(0.0001, audio.currentTime)
+    g.gain.linearRampToValueAtTime(0.05, audio.currentTime + 0.03)
+    g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.3)
     o.connect(g).connect(audio.destination)
     o.start()
-    o.stop(audio.currentTime + 0.25)
+    o.stop(audio.currentTime + 0.32)
   } catch {
     // Sound is a bonus.
   }
@@ -364,11 +374,30 @@ export default function VideoPanel({
 
   buildPartsRef.current = buildParts
 
+  /** Song level, 0 to 1. Changes are always faded: people wear earbuds. */
+  const volumeRef = useRef(savedVolume())
+  const fadeRef = useRef(0)
+  const fadeTo = (level: number) => {
+    window.clearInterval(fadeRef.current)
+    fadeRef.current = window.setInterval(() => {
+      const v = videoRef.current
+      const to = volumeRef.current * level
+      if (!v || v.volume >= to) {
+        if (v) v.volume = to
+        window.clearInterval(fadeRef.current)
+        return
+      }
+      // Hold the level while paused, so the rise is heard as a rise.
+      if (!v.paused) v.volume = Math.min(to, v.volume + volumeRef.current / 30)
+    }, 100)
+  }
+  useEffect(() => () => window.clearInterval(fadeRef.current), [])
+
   const leaveLesson = () => {
     lessonRef.current = null
     targetRef.current.hold = null
     setLesson(null)
-    if (videoRef.current) videoRef.current.volume = 1
+    fadeTo(1)
   }
 
   const showStep = (p: number, i: number, waited = 0) => {
@@ -381,7 +410,8 @@ export default function VideoPanel({
     v.currentTime = i === 0 ? at.start : at.steps[i - 1].t
     // One-second clips of song are just noise. Not muted: phones lose their
     // media controls for a silent page.
-    v.volume = 0.05
+    window.clearInterval(fadeRef.current)
+    v.volume = volumeRef.current * CLIP_LEVEL
     setRateAndApply(0.5)
     void v.play()
   }
@@ -464,8 +494,8 @@ export default function VideoPanel({
     lessonRef.current = { ...l, phase: 'review' }
     setLesson({ step: l.step, phase: 'review', score: null })
     v.currentTime = at.start
-    v.volume = 1
     setRateAndApply(0.75)
+    fadeTo(1)
     playWithCount()
   }
   const advanceRef = useRef(advance)
@@ -1048,6 +1078,11 @@ export default function VideoPanel({
       },
       part: (p) => startMode(mode === 'full' ? 'steps' : mode, num(p, 'part') - 1),
       skip: () => skipStep(),
+      volume: (x) => {
+        volumeRef.current = Math.max(0, Math.min(1, num(x, 'volume') / 100))
+        localStorage.setItem('dance-volume', String(volumeRef.current))
+        fadeTo(lessonRef.current && lessonRef.current.phase !== 'review' ? CLIP_LEVEL : 1)
+      },
       loop: (a, b) => {
         if (a === 'off' || a === undefined) {
           setLoopA(null)
@@ -1086,6 +1121,7 @@ export default function VideoPanel({
       time: videoRef.current?.currentTime ?? 0,
       duration,
       rate,
+      volume: Math.round((videoRef.current?.volume ?? 0) * 100),
       mirror,
       mode,
       part: mode === 'full' ? null : part + 1,
@@ -1164,6 +1200,7 @@ export default function VideoPanel({
           onLoadedMetadata={(e) => {
             setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)
             e.currentTarget.playbackRate = rate
+            e.currentTarget.volume = volumeRef.current
           }}
           onDurationChange={(e) => {
             setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)
