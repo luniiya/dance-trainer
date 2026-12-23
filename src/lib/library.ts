@@ -2,7 +2,7 @@
  * The dance library: every video you open is remembered so you can pick it
  * back up in one click.
  *
- * The video files themselves never leave the machine — they go into IndexedDB,
+ * The video files themselves never leave the machine; they go into IndexedDB,
  * not to any server. That is the same promise the rest of the app makes, and
  * it is why the library is device-local by default: an account can sync what
  * you practised and for how long, but not the footage.
@@ -23,7 +23,7 @@ const STORAGE_BUDGET = 1_500 * 1024 * 1024
 /** How many videos keep their file at once, regardless of size. */
 const MAX_STORED_VIDEOS = 12
 
-/** A phrase of the routine — an eight-count, a chorus, the bit you keep losing. */
+/** A phrase of the routine: an eight-count, a chorus, the bit you keep losing. */
 export interface Section {
   id: string
   name: string
@@ -202,7 +202,7 @@ async function evict(keepId: string): Promise<void> {
 /**
  * Records a video in the library, keeping the file itself when it is small
  * enough to be worth the disk. Returns the entry, or null if IndexedDB is
- * unavailable — the app still works, it just will not remember.
+ * unavailable; the app still works, it just will not remember.
  */
 export async function remember(file: File): Promise<LibraryEntry | null> {
   try {
@@ -260,8 +260,8 @@ export async function remember(file: File): Promise<LibraryEntry | null> {
 }
 
 /**
- * The phrase covering this moment. Overlaps are not prevented — a dancer may
- * want a tight phrase inside a looser one — so the tightest wins, being the
+ * The phrase covering this moment. Overlaps are not prevented, a dancer may
+ * want a tight phrase inside a looser one, so the tightest wins, being the
  * more specific answer.
  */
 export function activeSection(sections: Section[], t: number): Section | null {

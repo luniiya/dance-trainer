@@ -1,3 +1,4 @@
+import Icon from './Icon'
 import { T } from '../i18n'
 import type { Section, SectionStat } from '../lib/library'
 
@@ -52,7 +53,7 @@ export default function SectionList({ sections, stats, activeId, onPlay, onRemov
                   aria-label={T('Section name')}
                 />
                 <span className="section-sub">
-                  {clock(section.start)}–{clock(section.end)} ({(section.end - section.start).toFixed(1)}s)
+                  {clock(section.start)} to {clock(section.end)} ({(section.end - section.start).toFixed(1)}s)
                   {' · '}
                   {summary(stat)}
                 </span>
@@ -64,7 +65,7 @@ export default function SectionList({ sections, stats, activeId, onPlay, onRemov
               title={T('Remove section')}
               aria-label={`Remove ${section.name}`}
             >
-              &times;
+              <Icon name="close" />
             </button>
           </li>
         )

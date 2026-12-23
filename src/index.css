@@ -691,7 +691,7 @@ footer {
 .account-error { margin: 0; font-size: 11px; color: var(--bad); }
 .account-note { margin: 2px 0 0; font-size: 10px; color: var(--muted); }
 
-/* Google sign-in slot — Google draws its own button inside. */
+/* Google sign-in slot: Google draws its own button inside. */
 .account-google { display: flex; justify-content: center; }
 .account-google:empty { display: none; }
 
@@ -770,7 +770,7 @@ footer {
 }
 .acct-skip:hover { color: var(--text); }
 
-/* language globe — fixed corner, above dialogs */
+/* language globe: fixed corner, above dialogs */
 .lang-globe { position: fixed; left: 12px; bottom: 12px; z-index: 400; display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 12px; border-radius: 20px; background: var(--panel); border: 1px solid var(--panel-border); color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
 .lang-globe:hover { border-color: var(--accent); }
 .lang-globe svg { display: block; }
@@ -1314,4 +1314,10 @@ footer {
   .cover {
     transition: none;
   }
+}
+
+.icon {
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.22em;
 }

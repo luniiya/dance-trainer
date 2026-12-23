@@ -46,7 +46,7 @@ export default function Checkup({ read, onClose }: Props) {
 
   const step = CHECK_STEPS[index]
 
-  // Held in a ref because the parent passes a new arrow on every render — as a
+  // Held in a ref because the parent passes a new arrow on every render: as a
   // dependency it restarted the countdown a few times a second, so a step could
   // never finish and the check never advanced.
   const readRef = useRef(read)
@@ -112,7 +112,7 @@ export default function Checkup({ read, onClose }: Props) {
       const errs = r.focusErrors.map((e) => `${e.label} off by ${e.err}deg`).join(', ')
       const warn = r.framing.length ? ` | framing: ${r.framing.join('; ')}` : ''
       const thin = r.samples < 10 ? ` | only ${r.samples} samples` : ''
-      return `${r.id}: score ${r.score} (${r.tests}) — ${errs || 'nothing measured'}${warn}${thin}`
+      return `${r.id}: score ${r.score} (${r.tests}): ${errs || 'nothing measured'}${warn}${thin}`
     }),
   ].join('\n')
 
@@ -127,15 +127,15 @@ export default function Checkup({ read, onClose }: Props) {
                 {r.score}
               </span>
               <span className="checkup-detail">
-                <b>{r.id}</b> — {r.tests}
+                <b>{r.id}</b>: {r.tests}
                 <br />
-                {r.focusErrors.map((e) => `${e.label} ${e.err}°`).join(' · ') || '—'}
+                {r.focusErrors.map((e) => `${e.label} ${e.err}°`).join(' · ') || 'fine'}
                 {r.framing.length > 0 && <em> · {r.framing.join('; ')}</em>}
               </span>
             </li>
           ))}
         </ul>
-        <p className="hint">{T('Copy this and send it over — it says which part is wrong, not just that something is.')}</p>
+        <p className="hint">{T('Copy this and send it over; it says which part is wrong, not just that something is.')}</p>
         <div className="checkup-actions">
           <button
             className="btn primary"

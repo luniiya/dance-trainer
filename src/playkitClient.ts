@@ -2,7 +2,7 @@ import { createPlaykit, type PlaykitUser } from './lib/playkit'
 
 /**
  * Optional accounts. With VITE_PLAYKIT_URL unset the trainer is entirely local:
- * no sign-in UI, no network calls, and — as before — no video or webcam frame
+ * no sign-in UI, no network calls, and, as before, no video or webcam frame
  * ever leaves the machine. That property is unchanged by this file; only
  * aggregate practice numbers are ever sent, and only for signed-in players.
  */
@@ -27,7 +27,7 @@ export const playkit = accountsEnabled
     })
   : null
 
-/** Google OAuth client ID. Public by design — it ships inside the bundle. */
+/** Google OAuth client ID. Public by design; it ships inside the bundle. */
 export const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
 
 export type { PlaykitUser }
@@ -37,9 +37,9 @@ export interface PracticeSession {
   at: string
   /** Seconds of camera-on practice. */
   seconds: number
-  /** Mean match score across the session, 0–100. */
+  /** Mean match score across the session, 0-100. */
   averageMatch: number
-  /** Best smoothed match reached, 0–100. */
+  /** Best smoothed match reached, 0-100. */
   bestMatch: number
   /** Which dance this was, so the library can show per-video progress. */
   videoId?: string
@@ -105,7 +105,7 @@ export async function loadSessions(): Promise<PracticeSession[]> {
   return (await readSave())?.sessions ?? []
 }
 
-/** Publishes the local library's index — names and timings, never footage. */
+/** Publishes the local library's index: names and timings, never footage. */
 export async function syncLibrary(entries: LibraryMeta[]): Promise<void> {
   if (!entries.length) return
   await updateSave((save) => {

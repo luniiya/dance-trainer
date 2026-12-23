@@ -2,7 +2,7 @@ import { LM, type Level } from './skeleton'
 
 /**
  * A landmark with real depth. MediaPipe returns these alongside the projected
- * ones, in metres from the hips — the same pose gives the same numbers whatever
+ * ones, in metres from the hips; the same pose gives the same numbers whatever
  * the camera is doing, which the flattened version cannot promise.
  */
 export interface Landmark3 {
@@ -34,8 +34,8 @@ const unit = (a: Vec): Vec | null => {
 }
 
 /**
- * One limb segment. Comparing where these point — rather than the angle at
- * each joint — is what makes the score mean anything.
+ * One limb segment. Comparing where these point, rather than the angle at
+ * each joint, is what makes the score mean anything.
  *
  * A joint angle is blind to direction: an arm held straight down and an arm
  * held straight overhead both read as a 180 degree elbow. Measured that way,
@@ -136,7 +136,7 @@ export const computeAngles = computeFeature
  * measured on a synthetic routine, arms danced correctly with completely wrong
  * legs still scored 97, and standing still scored 53 because the legs and torso
  * match for free. Scoring only the half you chose makes the number mean
- * something — the same standing-still case drops to 34 under arms-only.
+ * something; the same standing-still case drops to 34 under arms-only.
  */
 export type Focus = 'full' | 'upper' | 'lower'
 
@@ -150,7 +150,7 @@ export function inFocus(key: string, focus: Focus): boolean {
 }
 
 export interface Comparison {
-  /** 0–100, or null when there is nothing to compare against. */
+  /** 0-100, or null when there is nothing to compare against. */
   score: number | null
   levels: Record<string, Level>
   /** Labels of the worst-matching limbs, most wrong first. */
@@ -240,7 +240,7 @@ export interface LagState {
  * Scores against the reference as it was a moment ago, at a single lag that
  * moves slowly.
  *
- * Taking the best match anywhere in the window — which is what this did first —
+ * Taking the best match anywhere in the window, which is what this did first, 
  * quietly inflates every score: thirty candidate frames a second is thirty
  * chances to find a flattering one, so standing still went green whenever the
  * dancer passed through anything similar. Estimating one lag and easing it

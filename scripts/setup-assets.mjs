@@ -33,7 +33,7 @@ async function exists(p) {
 
 async function copyWasm() {
   if (!(await exists(WASM_SRC))) {
-    throw new Error('@mediapipe/tasks-vision not installed — run npm install first')
+    throw new Error('@mediapipe/tasks-vision not installed: run npm install first')
   }
   await mkdir(WASM_DEST, { recursive: true })
   const files = await readdir(WASM_SRC)

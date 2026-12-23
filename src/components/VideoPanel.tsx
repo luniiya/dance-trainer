@@ -29,6 +29,7 @@ import { addPick, defaultDancer, loadPicks, pickAt, sampleDancer, savePicks, typ
 import { registerControls, registerState, run } from '../control'
 import { GROW_S, growKey, growLevels, growRate, growStage } from '../lib/levels'
 import SectionList from './SectionList'
+import Icon from './Icon'
 import { activeSection, newSectionId, type Section, type SectionStat } from '../lib/library'
 
 export interface TargetPose {
@@ -142,7 +143,7 @@ const RATES = [0.25, 0.5, 0.75, 1]
 const CROP_PX = 384
 
 /**
- * Past this the source has no more detail to give — it just magnifies blur.
+ * Past this the source has no more detail to give; it just magnifies blur.
  */
 const MAX_ZOOM = 2.5
 /** In a lesson one dancer is all that matters, so softness is worth the size. */
@@ -198,7 +199,7 @@ const lerpBox = (a: BBox, b: BBox, t: number): BBox => ({
 
 function fmt(t: number) {
   // Screen-recorded/MediaRecorder webm files report Infinity until played.
-  if (!Number.isFinite(t)) return '–:–'
+  if (!Number.isFinite(t)) return '0:00'
   const m = Math.floor(t / 60)
   const s = Math.floor(t % 60)
   return `${m}:${s.toString().padStart(2, '0')}`
@@ -459,7 +460,7 @@ export default function VideoPanel({
   const [level, setLevel] = useState(0)
   const levelRef = useRef(0)
   const stage = growStage(level, duration)
-  const stageLabel = stage.name ?? `${stage.start}–${Math.round(stage.end)} s`
+  const stageLabel = stage.name ?? `${stage.start} to ${Math.round(stage.end)} s`
 
   const goToLevel = (n: number) => {
     const v = videoRef.current
@@ -736,11 +737,11 @@ export default function VideoPanel({
       const dancers = bakedRef.current
       if (!v || !cv || v.readyState < 2 || v.videoWidth === 0) return
       if (!dancers && (!fullLmk || !cropLmk)) return
-      // Ease the zoom every frame, not just on frames that run detection —
+      // Ease the zoom every frame, not just on frames that run detection: 
       // otherwise it freezes mid-animation whenever the video is paused.
       applyZoom(lastPoseRef.current, v.videoWidth, v.videoHeight)
       const clicked = clickRef.current !== null
-      // While paused with nothing detected yet, retry at a low rate — the
+      // While paused with nothing detected yet, retry at a low rate; the
       // first frame of a never-played video can decode as empty for MediaPipe.
       const retry = !hadPose && performance.now() - lastTry > 250
       const settling = settleRef.current > 0
@@ -781,7 +782,7 @@ export default function VideoPanel({
 
       // A click always re-picks. Prefer a pose the full-frame pass can see;
       // otherwise lock a default box on the click and let the crop pass find
-      // the dancer there — that is the only way to follow someone the
+      // the dancer there; that is the only way to follow someone the
       // whole-frame detector never reports.
       if (click && !dancers && fullLmk) {
         missRef.current = 0
@@ -809,7 +810,7 @@ export default function VideoPanel({
       let selectedWorld: Landmark3[] | null = null
       let others: NormalizedLandmark[][] = []
 
-      // An analysed dance needs no inference here at all — the reference never
+      // An analysed dance needs no inference here at all; the reference never
       // changes, so it was worked out once and is simply read back.
       const stored = trackRef.current && !dancers ? sampleTrack(trackRef.current, v.currentTime) : null
       if (stored) {
@@ -850,7 +851,7 @@ export default function VideoPanel({
           const next = cropAround(selected, vw, vh)
           if (next) lockRef.current = clampCrop(lerpCrop(box, next, 0.25), vw, vh)
         } else if (++missRef.current > 20) {
-          // Lost them for good — fall back to whole-frame tracking.
+          // Lost them for good: fall back to whole-frame tracking.
           lockRef.current = null
         } else {
           // Widen the search a little in case they danced out of the box.
@@ -977,7 +978,7 @@ export default function VideoPanel({
 
     /**
      * Scale the stage so the dancer fills it. Written straight to the DOM
-     * rather than through state — this runs every frame and re-rendering React
+     * rather than through state; this runs every frame and re-rendering React
      * that often would be wasteful.
      */
     const applyZoom = (pose: NormalizedLandmark[] | null, vw: number, vh: number) => {
@@ -1000,8 +1001,8 @@ export default function VideoPanel({
           // Accumulate in unmirrored video space, so flipping the mirror does
           // not throw away what we have learned about where the dancer moves.
           if (mode === 'fit') {
-            // Fit watches for a moment, commits to a framing, and then holds it
-            // — a shot that keeps creeping as the union grows is exactly the
+            // Fit watches for a moment, commits to a framing, and then holds it;
+            //  a shot that keeps creeping as the union grows is exactly the
             // jitter this mode exists to avoid. After freezing it only moves if
             // the dancer would otherwise leave the visible area.
             const cur = framedRef.current
@@ -1022,7 +1023,7 @@ export default function VideoPanel({
                 fitFrozenRef.current = true
               }
             } else if (cur && !containsBox(expandBox(cur, FIT_PAD * 0.7), bb)) {
-              // About to be clipped — re-frame once, then freeze again.
+              // About to be clipped: re-frame once, then freeze again.
               framedRef.current = expandBox(unionBox(cur, bb), 0.08)
             }
           } else {
@@ -1033,7 +1034,7 @@ export default function VideoPanel({
           }
         }
       }
-      // A pose that blinks out for a frame must not snap the view back — keep
+      // A pose that blinks out for a frame must not snap the view back: keep
       // the last framing until the mode changes or the video does.
 
       let target: [number, number, number] = zoomTargetRef.current ?? [1, 0, 0]
@@ -1422,7 +1423,7 @@ export default function VideoPanel({
         <h2>{T('Reference')}</h2>
         <span className="hint">
           {modelState === 'loading' && T('Loading pose model…')}
-          {modelState === 'error' && T('Model failed to load — try reloading')}
+          {modelState === 'error' && T('Model failed to load; try reloading')}
           {modelState === 'ready' && locked && T('Following one dancer · click another to switch')}
           {modelState === 'ready' && !locked && personCount > 1 && T('Multiple dancers · click the one to follow')}
           {modelState === 'ready' && !locked && personCount <= 1 && T('Click a dancer to lock on')}
@@ -1434,7 +1435,7 @@ export default function VideoPanel({
             <div className="level-head">
               {/* The page header, with its own way back, is hidden in lessons. */}
               <button className="btn" onClick={() => void run('songs')}>
-                ← Songs
+                <Icon name="left" /> Songs
               </button>
               <b>
                 Level {level + 1}
@@ -1457,7 +1458,7 @@ export default function VideoPanel({
                 ? '📷 I can’t see you'
                 : '👍 got it \u00a0 ✌️ go back' + (playing ? '' : ' \u00a0 ✋ play')}
             </small>
-            <small className="keys">space play · ← → level · ↑ ↓ volume · R restart · S speed · Esc songs</small>
+            <small className="keys">space play · <Icon name="left" /> <Icon name="right" /> level · <Icon name="up" /> <Icon name="down" /> volume · R restart · S speed · Esc songs</small>
           </div>
         )}
       <div className={`stage ${mirror ? 'mirrored' : ''}`} ref={stageRef}>
@@ -1506,7 +1507,7 @@ export default function VideoPanel({
 
       <div className="transport">
         <button className="btn play" onClick={togglePlay}>
-          {playing ? '⏸' : '▶'}
+          <Icon name={playing ? 'pause' : 'play'} />
         </button>
         <span className="time">{fmt(currentTime)}</span>
         <input
@@ -1542,17 +1543,17 @@ export default function VideoPanel({
           </div>
           {(mode === 'loop' || mode === 'steps') && (
             <button className="btn" onClick={() => void run('songs')}>
-              ← Songs
+              <Icon name="left" /> Songs
             </button>
           )}
           {mode === 'grow' && (
             <div className="ctrl-group">
               <button className="btn" disabled={level === 0} onClick={() => jump(-1)}>
-                ◀
+                <Icon name="left" />
               </button>
               <span className="ctrl-label">Level {level + 1}</span>
               <button className="btn primary" onClick={() => jump(1)}>
-                Got it ▶
+                Got it <Icon name="right" />
               </button>
             </div>
           )}
@@ -1573,13 +1574,13 @@ export default function VideoPanel({
           {mode !== 'full' && mode !== 'grow' && parts.length > 0 && (
             <div className="ctrl-group">
               <button className="btn" disabled={part === 0} onClick={() => startMode(mode, part - 1)}>
-                ◀
+                <Icon name="left" />
               </button>
               <span className="ctrl-label">
                 Part {part + 1}/{parts.length}
               </span>
               <button className="btn" disabled={part >= parts.length - 1} onClick={() => startMode(mode, part + 1)}>
-                ▶
+                <Icon name="right" />
               </button>
               {mode === 'steps' && (
                 <button className="btn subtle" onClick={skipStep}>
@@ -1611,7 +1612,7 @@ export default function VideoPanel({
             disabled={!canAddSection}
             title={
               canAddSection
-                ? `${T('Mark a phrase ending here')} (${fmt(sectionStart)}–${fmt(sectionEnd)})`
+                ? `${T('Mark a phrase ending here')} (${fmt(sectionStart)} to ${fmt(sectionEnd)})`
                 : T('Play past the end of a phrase, then mark it')
             }
           >
@@ -1668,7 +1669,7 @@ export default function VideoPanel({
             className={`btn ${handsOn ? 'active' : ''}`}
             onClick={() => void toggleHands()}
             disabled={handsLoading}
-            title={T('Track finger positions — costs an extra model pass per frame')}
+            title={T('Track finger positions: costs an extra model pass per frame')}
           >
             {T(handsLoading ? 'Loading…' : 'Fingers')}
           </button>
@@ -1679,7 +1680,7 @@ export default function VideoPanel({
           {(
             [
               ['off', T('Off'), T('Show the whole frame')],
-              ['fit', T('Fit'), T('Settle on a framing, then hold it — the shot stops moving')],
+              ['fit', T('Fit'), T('Settle on a framing, then hold it; the shot stops moving')],
               ['follow', T('Follow'), T('Keep the dancer centred as they move around')],
             ] as const
           ).map(([mode, label, tip]) => (
@@ -1732,7 +1733,7 @@ export default function VideoPanel({
             <span className="hint">
               {handCount > 0
                 ? `${handCount} hand${handCount > 1 ? 's' : ''} tracked`
-                : T('No hands found — try zooming in or locking on a dancer')}
+                : T('No hands found; try zooming in or locking on a dancer')}
             </span>
           </div>
         )}

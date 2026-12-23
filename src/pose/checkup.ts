@@ -47,8 +47,8 @@ export interface CheckPose {
   id: string
   /**
    * The feature keys this step is really about. The overall score is a poor
-   * signal for a step that moves one limb — turning your head changes one of
-   * nine numbers — so the report leads with these.
+   * signal for a step that moves one limb, turning your head changes one of
+   * nine numbers, so the report leads with these.
    */
   focus: string[]
   /** Shown to the dancer. Kept short enough to read while moving. */
@@ -88,7 +88,7 @@ const CHECKS: CheckPose[] = [
     const lm = base()
     arm(lm, 'l', [0, 0, -1])
     arm(lm, 'r', [0, 0, -1])
-    return { id: 'forward', focus: ['lUpperArm', 'rUpperArm', 'lForearm', 'rForearm'], instruction: 'Both arms straight forward, towards the camera', tests: 'depth — the case flat 2D could not see', landmarks: lm }
+    return { id: 'forward', focus: ['lUpperArm', 'rUpperArm', 'lForearm', 'rForearm'], instruction: 'Both arms straight forward, towards the camera', tests: 'depth, the case flat 2D could not see', landmarks: lm }
   })(),
   (() => {
     const lm = base()
@@ -144,8 +144,8 @@ export function framingProblems(
   const ys = [LM.lShoulder, LM.rShoulder, LM.lHip, LM.rHip].map((i) => lm[i].y)
   const xs = [LM.lShoulder, LM.rShoulder].map((i) => lm[i].x)
   const height = Math.max(...ys) - Math.min(...ys)
-  if (height < 0.09) out.push('You look far away — come closer, or the tracking gets noisy')
-  if (height > 0.55) out.push('You are very close — step back so more of you is visible')
+  if (height < 0.09) out.push('You look far away; come closer, or the tracking gets noisy')
+  if (height > 0.55) out.push('You are very close; step back so more of you is visible')
 
   // Shoulders collapsing towards a point means the body is nearly edge-on.
   if (Math.abs(xs[0] - xs[1]) < 0.045) out.push('You are turned almost side-on, which the camera cannot read well')

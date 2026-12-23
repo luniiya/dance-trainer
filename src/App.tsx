@@ -3,6 +3,7 @@ import VideoPanel, { type TargetPose } from './components/VideoPanel'
 import WebcamPanel from './components/WebcamPanel'
 import AccountBar from './components/AccountBar'
 import Library from './components/Library'
+import Icon from './components/Icon'
 import { DanceShelf, SongShelf } from './components/DanceShelf'
 import { bySong, listFolder, stemOf, type FolderDance } from './lib/folder'
 import ThemeSwitch from './theme'
@@ -118,7 +119,7 @@ export default function App() {
   const syncFromAccount = useCallback(async () => {
     // Push first. Most people play for a while and only sign up once they like
     // it, so by the time an account exists the library already has entries in
-    // it — and pulling alone would silently strand every one of them on this
+    // it, and pulling alone would silently strand every one of them on this
     // device. syncLibrary is a no-op while signed out.
     const local = await listLibrary()
     if (local.length) {
@@ -294,7 +295,7 @@ export default function App() {
   const openEntry = async (entry: LibraryEntry) => {
     const blob = await getVideo(entry.id)
     if (!blob) {
-      // The record survived but the file did not — the only way back is for the
+      // The record survived but the file did not; the only way back is for the
       // browser to hand us the file again.
       fileInputRef.current?.click()
       return
@@ -341,7 +342,7 @@ export default function App() {
       <header>
         {(!choosing || song) && (
           <button className="btn" onClick={() => leaveTo(!choosing && song ? `/songs/${encodeURIComponent(song.slug)}` : '/')}>
-            {`← ${!choosing && song ? song.title : T('Songs')}`}
+            <Icon name="left" /> {!choosing && song ? song.title : T('Songs')}
           </button>
         )}
         <h1>
@@ -368,7 +369,7 @@ export default function App() {
           onClick={() => chooseOrient(orient === 'auto' ? (((pageRotation + 90) % 360) as Rotation) : orient === 270 ? 'auto' : ((orient + 90) as Rotation))}
           title="Turn the page. Auto follows which way up the camera sees you."
         >
-          {`⟳ ${orient === 'auto' ? 'Auto' : `${orient}°`}`}
+          <Icon name="turn" /> {orient === 'auto' ? 'Auto' : `${orient}°`}
         </button>
         <ThemeSwitch />
         <AccountBar />

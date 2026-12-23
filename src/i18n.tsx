@@ -1,6 +1,6 @@
 // Tiny i18n with graceful fallback, ported from Investment Time Machine.
 // T(s) looks the English string up in the zh dictionary; anything missing
-// stays English — a gap can never break the UI. The chosen language is
+// stays English; a gap can never break the UI. The chosen language is
 // remembered; first visit follows the browser language.
 import { useSyncExternalStore } from 'react'
 import { ZH } from './i18n-zh'
@@ -28,7 +28,7 @@ export function setLang(next: 'en' | 'zh') {
   try {
     localStorage.setItem(KEY, next)
   } catch {
-    // private mode — the toggle still works for this visit
+    // private mode; the toggle still works for this visit
   }
   for (const fn of listeners) fn()
 }
@@ -60,7 +60,7 @@ export function L(en: string, zh: string) {
   return lang === 'zh' ? zh : en
 }
 
-/** The globe button — fixed corner, above every dialog. */
+/** The globe button: fixed corner, above every dialog. */
 export function LangGlobe() {
   useLangTick()
   const label = lang === 'zh' ? 'Switch to English' : '切换到中文'

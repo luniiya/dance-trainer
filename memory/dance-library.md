@@ -9,4 +9,4 @@ type: reference
 - `--mirrored` makes Mirror start off for that video. *(as of 2026-12-23)*
 
 See [[build-up-mode]], [[controller]].
-- Esc or L goes back to the songs; there is also a ← Songs button in every lesson mode, because lessons hide the page header. *(as of 2026-12-23)*
+- Esc or L goes back to the songs; there is also a Songs button in every lesson mode, because lessons hide the page header. *(as of 2026-12-23)*

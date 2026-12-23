@@ -1,3 +1,4 @@
+import Icon from './Icon'
 import { formatDuration, type LibraryEntry } from '../lib/library'
 import { T } from '../i18n'
 import type { VideoStats } from '../playkitClient'
@@ -39,7 +40,7 @@ export default function Library({ entries, stats, currentId, onOpen, onForget, e
             <button
               className="library-open"
               onClick={() => onOpen(entry)}
-              title={missing ? `${entry.name} — pick this file again to reload it` : entry.name}
+              title={missing ? `${entry.name}; pick this file again to reload it` : entry.name}
             >
               <span className="library-thumb">
                 {entry.thumb ? <img src={entry.thumb} alt="" /> : <span className="library-thumb-blank" />}
@@ -59,7 +60,7 @@ export default function Library({ entries, stats, currentId, onOpen, onForget, e
               title={T('Remove from library')}
               aria-label={`Remove ${entry.name} from library`}
             >
-              &times;
+              <Icon name="close" />
             </button>
           </li>
         )

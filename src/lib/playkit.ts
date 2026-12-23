@@ -1,4 +1,4 @@
-// Vendored from the playkit SDK — do not edit here.
+// Vendored from the playkit SDK: do not edit here.
 // Source: playkit/sdk/src/index.ts
 // Re-sync with: npm run vendor  (in playkit/sdk)
 /**
@@ -23,7 +23,7 @@ export interface PlaykitUser {
 export interface PlaykitOptions {
   /** Where the playkit server lives, e.g. https://api.example.com */
   baseUrl: string;
-  /** Which game this client is for — scopes saves and scores. */
+  /** Which game this client is for: scopes saves and scores. */
   gameId: string;
   /** Called whenever the signed-in user changes (including sign-out). */
   onAuthChange?: (user: PlaykitUser | null) => void;
@@ -81,7 +81,7 @@ export function createPlaykit(options: PlaykitOptions) {
   // buys a 401, because the httpOnly refresh cookie is the only real proof.
   //
   // Why "no" expires instead of sticking: the cookie is shared across every
-  // game on this playkit, but localStorage is not — it is per-origin. Someone
+  // game on this playkit, but localStorage is not; it is per-origin. Someone
   // who signs up in one game and then opens another has a valid session and an
   // empty localStorage, and a permanent "no" would show them signed out
   // forever. Asking again after a while is what keeps one account working
@@ -111,7 +111,7 @@ export function createPlaykit(options: PlaykitOptions) {
 
   // The access token is kept in memory only. It is short-lived, and keeping it
   // out of localStorage means an XSS bug cannot walk off with a durable
-  // credential — the long-lived refresh token is an httpOnly cookie the page's
+  // credential; the long-lived refresh token is an httpOnly cookie the page's
   // JavaScript can never read.
   let accessToken: string | null = null;
   let currentUser: PlaykitUser | null = null;
@@ -248,7 +248,7 @@ export function createPlaykit(options: PlaykitOptions) {
 
     /**
      * Asks for a reset link. Resolves the same way whether or not the address
-     * has an account — the server deliberately doesn't say, so the UI can't
+     * has an account; the server deliberately doesn't say, so the UI can't
      * either. Rejects only on a malformed address or rate limiting.
      */
     async requestPasswordReset(email: string): Promise<void> {
@@ -287,7 +287,7 @@ export function createPlaykit(options: PlaykitOptions) {
 
     /**
      * Writes the player's save. Pass `version` from the last load to get
-     * conflict detection — a SaveConflictError means another device saved first.
+     * conflict detection; a SaveConflictError means another device saved first.
      */
     async saveProgress(data: unknown, version?: number): Promise<{ version: number; updatedAt: string }> {
       const body = await authed(`/games/${gameId}/save`, {
@@ -308,7 +308,7 @@ export function createPlaykit(options: PlaykitOptions) {
       });
     },
 
-    /** Public — works whether or not anyone is signed in. */
+    /** Public: works whether or not anyone is signed in. */
     async getLeaderboard(opts: { board?: string; limit?: number } = {}): Promise<LeaderboardEntry[]> {
       const params = new URLSearchParams();
       if (opts.board) params.set('board', opts.board);
@@ -360,7 +360,7 @@ function loadGoogleIdentity(): Promise<void> {
 }
 
 export interface GoogleButtonOptions {
-  /** OAuth "Web application" client ID. Not a secret — it ships in the page. */
+  /** OAuth "Web application" client ID. Not a secret; it ships in the page. */
   clientId: string;
   /** Where to draw the button. */
   container: HTMLElement;
@@ -376,7 +376,7 @@ export interface GoogleButtonOptions {
  * Renders Google's sign-in button and completes the exchange with playkit.
  *
  * Google hands the browser an ID token, which the server verifies against
- * Google's public keys — so nothing secret lives in the page and there is no
+ * Google's public keys, so nothing secret lives in the page and there is no
  * redirect flow to get wrong. Resolves to false when Google can't be reached
  * (offline, blocked, no client ID), so callers can just hide the button.
  */

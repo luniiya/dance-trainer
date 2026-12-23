@@ -22,7 +22,7 @@ const rememberDismissed = () => {
 /**
  * Accounts UI: a one-time dialog offering sign-in, and a summary chip after.
  *
- * The dialog is an offer, never a gate — it always includes "keep practising
+ * The dialog is an offer, never a gate; it always includes "keep practising
  * without an account" and does not return once dismissed. A link tucked in the
  * header went unnoticed; a dialog that nags would be worse.
  */
@@ -144,7 +144,7 @@ function AccountDialog({
     try {
       if (mode === 'forgot') {
         await playkit!.requestPasswordReset(email)
-        // Worded the same either way — the server does not reveal whether the
+        // Worded the same either way; the server does not reveal whether the
         // address has an account, and nor should this.
         setNotice(T('If that address has an account, a reset link is on its way.'))
         return

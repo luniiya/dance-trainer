@@ -8,7 +8,7 @@ import type { NormalizedLandmark } from '@mediapipe/tasks-vision'
  * skeleton twitching while you stand there, and it makes the match score
  * fidget for no reason.
  *
- * A plain moving average would remove the jitter and add lag — which is exactly
+ * A plain moving average would remove the jitter and add lag, which is exactly
  * what this app cannot afford, having just gone to some trouble to stop
  * treating lag as error. The One Euro filter adapts instead: its cutoff rises
  * with the speed of the signal, so a still limb is smoothed hard and a fast one
@@ -47,7 +47,7 @@ export class LandmarkSmoother {
   /**
    * Defaults picked by sweeping against a simulated limb with landmark-scale
    * noise: they remove ~89% of the still-frame jitter while costing about 19ms
-   * of tracking lag on a moving limb. Beta is the lever that matters — raising
+   * of tracking lag on a moving limb. Beta is the lever that matters: raising
    * it from 1.5 to 12 cut the moving lag from 54ms to 19ms and left the still
    * jitter almost unchanged.
    */
@@ -57,7 +57,7 @@ export class LandmarkSmoother {
     this.dCutoff = dCutoff
   }
 
-  /** Forget the history — a new video, a new dancer, a restarted camera. */
+  /** Forget the history: a new video, a new dancer, a restarted camera. */
   reset(): void {
     this.state = []
     this.last = 0

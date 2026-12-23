@@ -20,6 +20,8 @@ They are usually dancing in front of the open page while you work.
 - **Do not break their session.** Editing `src/` reloads parts of the open page
   and can stop the camera. Build bigger changes in a `git worktree`, merge when
   ready, then `touch index.html` and `tools/dance mode grow` to restore the level.
+- **No em or en dashes, no text arrows.** Not in the app, code comments, notes or
+  commit messages. Arrows are SVGs from `src/components/Icon.tsx`.
 - **Keep replies short and plain.** They often use voice, so words can come out
   garbled; work out what was meant rather than asking them to repeat it.
 - Their level, volume and Mirror setting must survive every change.
@@ -35,14 +37,14 @@ They are usually dancing in front of the open page while you work.
 
 ## Persistent Memory Protocol
 
-Your working directory is not just a workspace — it is your long-term memory.
+Your working directory is not just a workspace; it is your long-term memory.
 Everything you learn must survive context compaction and session restarts by
 living on disk, not in the conversation.
 
 ### Layout
 
-- `memory/INDEX.md` — one line per note: `- [title](file.md) — one-line hook`
-- `memory/<topic>/<slug>.md` — one atomic note per file. kebab-case filenames.
+- `memory/INDEX.md`: one line per note: `- [title](file.md): one-line hook`
+- `memory/<topic>/<slug>.md`: one atomic note per file. kebab-case filenames.
   Use subdirs to group by domain once a topic has 3+ notes (e.g. `memory/user/`,
   `memory/project-x/`, `memory/reference/`).
 
@@ -67,9 +69,9 @@ Body: the fact itself, dated. Cross-link related notes with `[[slug]]`.
    re-derive something that's already written down. Only fall back to an
    external source (web, filesystem, asking the user) if the workspace has
    nothing.
-2. **Write immediately after you learn.** The moment new info surfaces —
+2. **Write immediately after you learn.** The moment new info surfaces, 
    user states a fact, you figure something out, an external lookup
-   resolves something — write or update the note *right then*, not
+   resolves something, write or update the note *right then*, not
    "later." If it isn't on disk, it doesn't count as known.
 
 ### Non-negotiables
@@ -77,10 +79,10 @@ Body: the fact itself, dated. Cross-link related notes with `[[slug]]`.
 - **Date every fact.** `*(as of YYYY-MM-DD)*` on every claim that could go
   stale. No exceptions.
 - **Never overwrite, always append.** If something changes, add the new
-  fact below the old one with its own date — don't delete or edit the old
+  fact below the old one with its own date: don't delete or edit the old
   line. History must stay reconstructable.
 - **Keep notes atomic and small.** One fact/decision per file. If a note is
   covering two unrelated things, split it.
 - **Keep INDEX.md in sync.** Every new note gets a line the same turn it's
-  created. INDEX.md is what gets skimmed each session — it must always be
+  created. INDEX.md is what gets skimmed each session; it must always be
   a true map of what's in `memory/`.

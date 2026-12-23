@@ -274,7 +274,7 @@ export default function WebcamPanel({
       console.error('webcam start failed', e)
       setError(
         e instanceof DOMException && e.name === 'NotAllowedError'
-          ? T('Camera permission denied — allow it in your browser settings')
+          ? T('Camera permission denied; allow it in your browser settings')
           : T('Could not start the camera'),
       )
     } finally {
@@ -286,7 +286,7 @@ export default function WebcamPanel({
     // Save before tearing down, while the aggregates are still intact.
     const s = sessionRef.current
     const seconds = s.startedAt ? Math.round((performance.now() - s.startedAt) / 1000) : 0
-    // Ignore accidental blips — a two-second session is not practice.
+    // Ignore accidental blips; a two-second session is not practice.
     if (s.count > 0 && seconds >= 10) {
       void recordSession({
         at: new Date().toISOString(),
@@ -460,7 +460,7 @@ export default function WebcamPanel({
       }
 
       // Charge elapsed time to the phrase that was playing, but only while a
-      // score exists — standing off-camera between takes is not practice.
+      // score exists: standing off-camera between takes is not practice.
       const clockNow = performance.now()
       const elapsed = sectionClockRef.current ? (clockNow - sectionClockRef.current) / 1000 : 0
       sectionClockRef.current = clockNow
@@ -552,7 +552,7 @@ export default function WebcamPanel({
         )}
         {running && !checking && (
           <div className="score-badge">
-            <span className="score-num">{score ?? '—'}</span>
+            <span className="score-num">{score ?? '··'}</span>
             <span className="score-label">match</span>
             {lag !== null && (
               <span className="score-lag">
@@ -574,8 +574,8 @@ export default function WebcamPanel({
           {(
             [
               ['full', T('Whole body'), T('Score everything')],
-              ['upper', T('Arms only'), T('Only arms and head are scored — your legs need not be in frame')],
-              ['lower', T('Legs only'), T('Only legs are scored — stand back so your feet are visible')],
+              ['upper', T('Arms only'), T('Only arms and head are scored; your legs need not be in frame')],
+              ['lower', T('Legs only'), T('Only legs are scored; stand back so your feet are visible')],
             ] as const
           ).map(([mode, label, tip]) => (
             <button

@@ -1,8 +1,8 @@
-- [Precomputed dancers](precomputed-dancers.md) — how tools/precompute.py feeds the app, and why RTMPose
-- [Controller](controller.md) — tools/dance drives the open page through the dev server
-- [Build up mode](build-up-mode.md) — growing loop, away pause, member tracking
-- [Keyboard shortcuts](keyboard-shortcuts.md) — keys and the Space rule
-- [Camera reconnect](camera-reconnect.md) — the camera drops when the laptop moves; the app reopens it
-- [Dance library](dance-library.md) — song folders, page addresses, adding a dance
-- [Testing time](testing-time.md) — 30 s of tests at most, fixes go live first
-- [Hand signs](hand-signs.md) — which signs work when; ✋ must never pause during a dance
+- [Precomputed dancers](precomputed-dancers.md): how tools/precompute.py feeds the app, and why RTMPose
+- [Controller](controller.md): tools/dance drives the open page through the dev server
+- [Build up mode](build-up-mode.md): growing loop, away pause, member tracking
+- [Keyboard shortcuts](keyboard-shortcuts.md): keys and the Space rule
+- [Camera reconnect](camera-reconnect.md): the camera drops when the laptop moves; the app reopens it
+- [Dance library](dance-library.md): song folders, page addresses, adding a dance
+- [Testing time](testing-time.md): 30 s of tests at most, fixes go live first
+- [Hand signs](hand-signs.md): which signs work when; ✋ must never pause during a dance

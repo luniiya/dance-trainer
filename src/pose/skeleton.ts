@@ -71,7 +71,7 @@ export const LEVEL_COLORS: Record<Level, string> = {
 }
 
 /** Limb colors for the reference dancer. These are the dancer's own left and
- * right — with the mirror on, their left limb appears on your right. */
+ * right, with the mirror on, their left limb appears on your right. */
 export const SIDE_COLORS: Record<Side, string> = {
   left: '#43e8ff',
   right: '#ff9f43',
@@ -88,7 +88,7 @@ export interface DrawOptions {
   glow?: boolean
   /**
    * Per-connection colors, keyed by "a-b" of CONNECTIONS entries. Takes
-   * precedence over `sideColors` — the match feedback on the webcam skeleton
+   * precedence over `sideColors`; the match feedback on the webcam skeleton
    * matters more than which limb it is.
    */
   connectionColors?: Map<string, string>
@@ -213,7 +213,7 @@ export function drawHand(
   }
   ctx.shadowBlur = 0
   ctx.fillStyle = '#ffffff'
-  // Fingertips only — dotting all 21 points turns the hand into a blob.
+  // Fingertips only: dotting all 21 points turns the hand into a blob.
   for (const i of [4, 8, 12, 16, 20]) {
     if (!lm[i]) continue
     ctx.beginPath()
@@ -287,7 +287,7 @@ export function facing(lm: NormalizedLandmark[]): Facing | null {
   const rs = lm[LM.rShoulder]
   if (!visible(ls) || !visible(rs)) return null
   const dx = ls.x - rs.x
-  // Too narrow to call — the shoulders are edge-on to the camera.
+  // Too narrow to call; the shoulders are edge-on to the camera.
   if (Math.abs(dx) < 0.03) return null
   return dx > 0 ? 'front' : 'back'
 }
