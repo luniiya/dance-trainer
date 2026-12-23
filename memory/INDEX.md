@@ -6,3 +6,4 @@
 - [Dance library](dance-library.md): song folders, page addresses, adding a dance
 - [Testing time](testing-time.md): 30 s of tests at most, fixes go live first
 - [Hand signs](hand-signs.md): thumbs up and V, only while playing; nothing seen by the camera pauses or resumes
+- [Where we stopped](where-we-stopped.md): levels reached, and the small way back in
