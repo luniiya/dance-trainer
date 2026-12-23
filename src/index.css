@@ -1,8 +1,10 @@
-:root {
-  /* Dark-mode-first with a single high-energy accent, which is where dance and
-     fitness apps have landed. The base is neutral near-black rather than a
-     tinted one: a purple-grey cast made the whole app look muddy, and it fought
-     the skeleton's own cyan/orange/green, which carry meaning and cannot move. */
+:root,
+.stage {
+  /* Dark first, with a single high-energy accent. The base is neutral
+     near-black rather than a tinted one: a purple-grey cast looked muddy and
+     fought the skeleton's own colours, which carry meaning and cannot move.
+     The stage keeps these in the light theme too, since video sits on black. */
+  color-scheme: dark;
   --bg: #0b0b0f;
   --panel: #141419;
   --panel-soft: #1e1e25;
@@ -15,6 +17,22 @@
   --ok: #3ddc84;
   --warn: #ffd23f;
   --bad: #ff5a76;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f1f0f4;
+  --panel: #ffffff;
+  --panel-soft: #f3f2f7;
+  --panel-border: #d9d7e0;
+  --text: #17161c;
+  --muted: #63616e;
+  --accent: #d0125a;
+  --accent-soft: rgba(208, 18, 90, 0.1);
+  --cyan: #007f96;
+  --ok: #0f7f45;
+  --warn: #8a6100;
+  --bad: #c9264a;
 }
 
 
@@ -142,6 +160,7 @@ header .sub {
 }
 
 .stage {
+  color: var(--text);
   position: relative;
   flex: 1;
   min-height: 240px;
@@ -293,7 +312,7 @@ header .sub {
 }
 
 .btn.primary {
-  background: linear-gradient(135deg, #ff5c8d, var(--accent));
+  background: linear-gradient(135deg, #ff5c8d, #ff2f6e);
   color: #16000a;
   font-weight: 700;
   border: none;
@@ -343,7 +362,7 @@ header .sub {
 
 .dropzone.over {
   border-color: var(--accent);
-  background: rgba(255, 47, 110, 0.08);
+  background: var(--accent-soft);
 }
 
 .drop-inner {
@@ -424,7 +443,7 @@ header .sub {
 
 .section-name:hover,
 .section-name:focus {
-  background: rgba(255, 255, 255, 0.07);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
   outline: none;
 }
 
@@ -529,7 +548,7 @@ header .sub {
   display: block;
   width: 100%;
   height: 100%;
-  background: linear-gradient(135deg, #22222b, #31313d);
+  background: linear-gradient(135deg, var(--panel-soft), var(--panel-border));
 }
 
 .library-time {
@@ -575,7 +594,7 @@ header .sub {
   line-height: 1;
   font-size: 14px;
   color: var(--muted);
-  background: rgba(11, 11, 15, 0.84);
+  background: var(--panel);
   border: none;
   border-radius: 5px;
   cursor: pointer;
@@ -632,6 +651,8 @@ footer {
   height: 4px;
   border-radius: 2px;
   display: inline-block;
+  /* The torso colour is nearly white, so it needs an edge on a light page. */
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
 }
 
 /* ── Optional accounts (playkit) ─────────────────────────────────────
@@ -750,8 +771,8 @@ footer {
 .acct-skip:hover { color: var(--text); }
 
 /* language globe — fixed corner, above dialogs */
-.lang-globe { position: fixed; left: 12px; bottom: 12px; z-index: 400; display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 12px; border-radius: 20px; background: rgba(20, 24, 32, 0.92); border: 1px solid rgba(255, 255, 255, 0.18); color: #e7ecf3; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
-.lang-globe:hover { border-color: rgba(255, 255, 255, 0.4); }
+.lang-globe { position: fixed; left: 12px; bottom: 12px; z-index: 400; display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 12px; border-radius: 20px; background: var(--panel); border: 1px solid var(--panel-border); color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
+.lang-globe:hover { border-color: var(--accent); }
 .lang-globe svg { display: block; }
 
 /* Framing warning and the guided accuracy check */
@@ -939,4 +960,80 @@ footer {
 
 .lesson.wait b {
   color: var(--accent);
+}
+
+/* Theme switch */
+
+.theme-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: max-content;
+  padding: 3px;
+  border: 1px solid var(--panel-border);
+  border-radius: 99px;
+  background: var(--panel-soft);
+}
+
+.theme-switch-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 3);
+  border-radius: 99px;
+  background: var(--text);
+  transform: translateX(calc(var(--theme-index, 0) * 100%));
+  transition: transform 0.45s cubic-bezier(0.34, 1.4, 0.64, 1), background 0.3s;
+}
+
+.theme-switch button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.3s;
+}
+
+.theme-switch button[aria-pressed='true'] {
+  color: var(--bg);
+}
+
+.theme-switch button:not([aria-pressed='true']):hover {
+  color: var(--text);
+}
+
+.theme-switch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.theme-switch svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-switch-thumb {
+    transition: none;
+  }
+}
+
+/* The new theme is revealed as a growing circle, not the default cross-fade. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }

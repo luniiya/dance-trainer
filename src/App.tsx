@@ -3,6 +3,7 @@ import VideoPanel, { type TargetPose } from './components/VideoPanel'
 import WebcamPanel from './components/WebcamPanel'
 import AccountBar from './components/AccountBar'
 import Library from './components/Library'
+import ThemeSwitch from './theme'
 import { T, L, useLangTick, LangGlobe } from './i18n'
 import { LEVEL_COLORS, SIDE_COLORS } from './pose/skeleton'
 import type { Focus } from './pose/angles'
@@ -299,6 +300,7 @@ export default function App() {
         >
           {`⟳ ${orient === 'auto' ? 'Auto' : `${orient}°`}`}
         </button>
+        <ThemeSwitch />
         <AccountBar />
       </header>
 
