@@ -20,7 +20,7 @@ export const GESTURE_LABELS: Record<Gesture, string> = {
 const HOLD_S = 3
 const COOLDOWN_S = 2
 const LOOK_EVERY_S = 0.1
-const CROP = 224
+const CROP = 256
 
 export interface Holding {
   gesture: Gesture
@@ -29,78 +29,128 @@ export interface Holding {
 }
 
 export class GestureReader {
-  private readonly canvas = document.createElement('canvas')
+  /** What the hand model was last shown. */
+  readonly canvas = document.createElement('canvas')
+  private readonly ctx = this.canvas.getContext('2d', { willReadFrequently: true })!
   private current: Gesture | null = null
-  private since = 0
-  private lastSeen = 0
+  /** Seconds of the sign seen so far. A blurred frame drains it a little. */
+  private held = 0
+  private seenAt = 0
   private readyAt = 0
   private lookAt = 0
   private stamp = 0
-  private anchor = { x: 0, y: 0 }
+  private side: 'left' | 'right' = 'right'
+  private wide = false
   private last: Holding | null = null
+  /** For tools/dance state: how often a raised hand could be read lately. */
+  readonly stats = { raised: 0, hand: 0, sign: 0, px: 0 }
 
-  /** `now` is in seconds. */
+  /** `now` is in seconds; `gamma` is what the body needed to be visible. */
   read(
     hands: HandLandmarker,
     picture: HTMLCanvasElement,
     lm: NormalizedLandmark[] | undefined,
+    gamma: number,
     now: number,
     allow: (g: Gesture) => boolean = () => true,
   ): Holding | null {
     if (now < this.readyAt) return null
     if (now < this.lookAt) return this.last
+    const step = Math.min(0.3, now - this.lookAt + LOOK_EVERY_S)
     this.lookAt = now + LOOK_EVERY_S
 
-    const w = picture.width
-    const h = picture.height
-    let seen: { gesture: Gesture; x: number; y: number } | null = null
-    if (lm) {
-      const width = Math.hypot((lm[LM.lShoulder].x - lm[LM.rShoulder].x) * w, (lm[LM.lShoulder].y - lm[LM.rShoulder].y) * h)
-      for (const side of ['left', 'right'] as const) {
-        const [s, e, r] =
-          side === 'left' ? [LM.lShoulder, LM.lElbow, LM.lWrist] : [LM.rShoulder, LM.rElbow, LM.rWrist]
-        const raised = lm[r].y < lm[e].y && lm[r].y * h < lm[s].y * h + width * 0.7
-        if (!raised || (lm[r].visibility ?? 1) < 0.4) continue
-        const box = cropForHand(lm, side, w, h)
-        if (!box) continue
-        this.canvas.width = this.canvas.height = CROP
-        this.canvas.getContext('2d')!.drawImage(picture, box.x, box.y, box.size, box.size, 0, 0, CROP, CROP)
-        const hand = hands.detectForVideo(this.canvas, ++this.stamp).landmarks[0]
-        const gesture = hand && readHand(hand)
-        if (gesture && allow(gesture)) {
-          seen = { gesture, x: lm[r].x * w, y: lm[r].y * h }
-          break
-        }
-      }
-      if (seen && this.current && Math.hypot(seen.x - this.anchor.x, seen.y - this.anchor.y) > width * 0.5) {
-        this.current = null
-      }
+    const seen = lm ? this.look(hands, picture, lm, gamma, allow) : null
+    if (seen && seen === this.current) {
+      this.held += step
+      this.seenAt = now
+    } else if (seen && this.held < 0.5) {
+      this.current = seen
+      this.held = step
+      this.seenAt = now
+    } else {
+      // Missed, or briefly mistaken for another sign.
+      this.held -= step * (now - this.seenAt > 1 ? 3 : 0.5)
     }
-
-    // One blurred frame should not restart the hold.
-    if (!seen) {
-      if (now - this.lastSeen > 0.35) {
-        this.current = null
-        this.last = null
-      }
-      return this.last
-    }
-    this.lastSeen = now
-    if (seen.gesture !== this.current) {
-      this.current = seen.gesture
-      this.since = now
-      this.anchor = { x: seen.x, y: seen.y }
-    }
-    const progress = Math.min(1, (now - this.since) / HOLD_S)
-    if (progress >= 1) {
+    if (!this.current || this.held <= 0) {
       this.current = null
+      this.held = 0
+      this.last = null
+      return null
+    }
+    const progress = Math.min(1, this.held / HOLD_S)
+    if (progress >= 1) {
+      const gesture = this.current
+      this.current = null
+      this.held = 0
       this.last = null
       this.readyAt = now + COOLDOWN_S
-      return { gesture: seen.gesture, progress: 1, fired: true }
+      return { gesture, progress: 1, fired: true }
     }
-    this.last = { gesture: seen.gesture, progress, fired: false }
+    this.last = { gesture: this.current, progress, fired: false }
     return this.last
   }
+
+  private look(
+    hands: HandLandmarker,
+    picture: HTMLCanvasElement,
+    lm: NormalizedLandmark[],
+    gamma: number,
+    allow: (g: Gesture) => boolean,
+  ): Gesture | null {
+    const w = picture.width
+    const h = picture.height
+    const width = Math.hypot((lm[LM.lShoulder].x - lm[LM.rShoulder].x) * w, (lm[LM.lShoulder].y - lm[LM.rShoulder].y) * h)
+    // The hand that worked last time goes first: the model follows it better.
+    const sides = this.side === 'left' ? (['left', 'right'] as const) : (['right', 'left'] as const)
+    let raisedAny = false
+    let handAny = false
+    let sign: Gesture | null = null
+    for (const side of sides) {
+      const [s, e, r] = side === 'left' ? [LM.lShoulder, LM.lElbow, LM.lWrist] : [LM.rShoulder, LM.rElbow, LM.rWrist]
+      if (!(lm[r].y < lm[e].y && lm[r].y * h < lm[s].y * h + width * 0.9)) continue
+      const box = cropForHand(lm, side, w, h)
+      if (!box) continue
+      raisedAny = true
+      this.stats.px = Math.round(box.size)
+      // Arms are tracked roughly when far away, so every other look is wider.
+      const grow = this.wide ? 1.5 : 1
+      const size = Math.min(box.size * grow, w, h)
+      const x = Math.max(0, Math.min(w - size, box.x + (box.size - size) / 2))
+      const y = Math.max(0, Math.min(h - size, box.y + (box.size - size) / 2))
+      this.canvas.width = this.canvas.height = CROP
+      this.ctx.drawImage(picture, x, y, size, size, 0, 0, CROP, CROP)
+      if (gamma < 0.97) brighten(this.ctx, gamma)
+      const hand = hands.detectForVideo(this.canvas, ++this.stamp).landmarks[0]
+      if (!hand) continue
+      handAny = true
+      const g = readHand(hand)
+      if (g && allow(g)) {
+        this.side = side
+        sign = g
+        break
+      }
+    }
+    if (raisedAny && !handAny) this.wide = !this.wide
+    if (raisedAny) {
+      this.stats.raised += (1 - this.stats.raised) * 0.05
+      this.stats.hand += ((handAny ? 1 : 0) - this.stats.hand) * 0.05
+      this.stats.sign += ((sign ? 1 : 0) - this.stats.sign) * 0.05
+    } else this.stats.raised *= 0.95
+    return sign
+  }
+}
+
+function brighten(ctx: CanvasRenderingContext2D, gamma: number): void {
+  const image = ctx.getImageData(0, 0, CROP, CROP)
+  const d = image.data
+  const lut = new Uint8ClampedArray(256)
+  for (let i = 0; i < 256; i++) lut[i] = 255 * Math.pow(i / 255, gamma)
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = lut[d[i]]
+    d[i + 1] = lut[d[i + 1]]
+    d[i + 2] = lut[d[i + 2]]
+  }
+  ctx.putImageData(image, 0, 0)
 }
 
 /** Which fingers are out, judged by reach from the wrist so rotation is moot. */
@@ -119,7 +169,7 @@ function readHand(p: NormalizedLandmark[]): Gesture | null {
   if (!index && !middle && !ring && !pinky) {
     const up = p[2].y - p[4].y
     const highest = p.every((q, i) => i === 4 || q.y > p[4].y)
-    return highest && up > 0.75 * d(2, 4) && d(4, 5) > palm * 0.5 ? 'good' : null
+    return highest && up > 0.55 * d(2, 4) && d(4, 5) > palm * 0.4 ? 'good' : null
   }
   if (p[9].y > p[0].y) return null
   if (index && middle && ring && pinky) return 'toggle'

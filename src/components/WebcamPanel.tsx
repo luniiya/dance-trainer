@@ -106,6 +106,8 @@ export default function WebcamPanel({
   const gesturesOnRef = useRef(true)
   gesturesOnRef.current = gesturesOn
   const gestureRef = useRef(new GestureReader())
+  const fpsRef = useRef(0)
+  const tickRef = useRef(0)
   const steadyRef = useRef(new SteadyLevels())
   const [holding, setHolding] = useState<{ gesture: Gesture; progress: number } | null>(null)
   // Share of recent camera frames with a body in them, for the state report.
@@ -194,6 +196,16 @@ export default function WebcamPanel({
         onFocusChange(f as Focus)
       },
       gestures: (on = true) => setGesturesOn(on === true),
+      // What the camera and the hand model see, for fixing what they miss.
+      look: () => {
+        const track = streamRef.current?.getVideoTracks()[0]
+        return {
+          settings: track?.getSettings(),
+          can: track?.getCapabilities?.(),
+          hand: gestureRef.current.canvas.toDataURL('image/png'),
+          picture: view.upright.toDataURL('image/jpeg', 0.9),
+        }
+      },
     }),
   )
   useEffect(() =>
@@ -204,6 +216,10 @@ export default function WebcamPanel({
       autoRotate,
       focus,
       gestures: gesturesOn,
+      hand: Object.fromEntries(Object.entries(gestureRef.current.stats).map(([k, x]) => [k, +x.toFixed(2)])),
+      picture: `${view.upright.width}x${view.upright.height}`,
+      fps: Math.round(fpsRef.current),
+      gamma: +view.gamma.toFixed(2),
       bodySeen: Math.round(seenRef.current * 100),
       score,
       lag,
@@ -217,9 +233,13 @@ export default function WebcamPanel({
     setError(null)
     try {
       landmarkerRef.current ??= await createPoseLandmarker(1, 0.4)
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-        audio: false,
+      // A hand across the room is tiny, so every pixel counts. Asked for as a
+      // demand first: as a wish, some browsers settle for a quarter of it.
+      const open = (video: MediaTrackConstraints) =>
+        navigator.mediaDevices.getUserMedia({ video: { ...video, facingMode: 'user' }, audio: false })
+      const stream = await open({ width: { exact: 1920 }, height: { exact: 1080 }, frameRate: { ideal: 30 } }).catch((e) => {
+        if (e instanceof DOMException && e.name === 'NotAllowedError') throw e
+        return open({ width: { ideal: 1280 }, height: { ideal: 720 } })
       })
       streamRef.current = stream
       // Hand signs are an extra: the camera must not wait for them or fail with them.
@@ -300,6 +320,9 @@ export default function WebcamPanel({
       // The screen refreshes faster than the camera; do not redo the same frame.
       if (v.currentTime === frameTimeRef.current) return
       frameTimeRef.current = v.currentTime
+      const tickAt = performance.now()
+      fpsRef.current += (1000 / Math.max(1, tickAt - tickRef.current) - fpsRef.current) * 0.05
+      tickRef.current = tickAt
 
       const { landmarks: raw, world } = view.detect(lmk, v, performance.now())
       seenRef.current += ((raw ? 1 : 0) - seenRef.current) * 0.05
@@ -319,6 +342,7 @@ export default function WebcamPanel({
           handsRef.current,
           view.upright,
           pose,
+          view.gamma,
           performance.now() / 1000,
           // The choreography itself is full of open palms and pointing.
           (sign) =>

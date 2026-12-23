@@ -65,7 +65,7 @@ export class WebcamView {
   private region: Region | null = null
   private view = 0
   private lost = 0
-  private gamma = 1
+  gamma = 1
   /** Where the person was in the crop, so the light is metered on them. */
   private person: Region | null = null
   private size = ''
