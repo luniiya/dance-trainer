@@ -19,7 +19,8 @@ They are usually dancing in front of the open page while you work.
   Slower checks come after, in the background, and never hold up the fix.
 - **Do not break their session.** Editing `src/` reloads parts of the open page
   and can stop the camera. Build bigger changes in a `git worktree`, merge when
-  ready, then `touch index.html` and `tools/dance mode grow` to restore the level.
+  ready, then `touch index.html`: the address holds the video and the mode, so
+  the page comes back where it was.
 - **No em or en dashes, no text arrows.** Not in the app, code comments, notes or
   commit messages. Arrows are SVGs from `src/components/Icon.tsx`.
 - **Keep replies short and plain.** They often use voice, so words can come out
@@ -29,7 +30,8 @@ They are usually dancing in front of the open page while you work.
 
 ## Commands
 
-- `tools/dance state` shows what the page is doing; `tools/dance` lists the rest.
+- `tools/dance state` shows what the page is doing (`page.showing` is songs,
+  videos, modes or dance); `tools/dance` lists the rest.
 - `tools/add <link> <name> --title … --by … --note … [--mirrored]` adds a dance:
   download, picture, tracking. Same title means same song folder.
 - `npx tsc -b`, `npm run lint`, `npm run build` before each commit. The

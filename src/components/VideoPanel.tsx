@@ -30,6 +30,7 @@ import { registerControls, registerState, run } from '../control'
 import { GROW_S, growKey, growLevels, growRate, growStage } from '../lib/levels'
 import SectionList from './SectionList'
 import Icon from './Icon'
+import { isMode, MODES, type Mode } from '../lib/modes'
 import { activeSection, newSectionId, type Section, type SectionStat } from '../lib/library'
 
 export interface TargetPose {
@@ -56,9 +57,6 @@ const LAG_WINDOW_S = 1
 
 /** Seconds between count-in beats. */
 const COUNT_MS = 700
-
-/** Full song, one part on repeat, one move at a time, or a growing loop. */
-type Mode = 'full' | 'loop' | 'steps' | 'grow'
 
 /** Held on the first pose between laps, to get back into place. */
 const REST_MS = 2000
@@ -134,6 +132,9 @@ interface Props {
   videoName?: string
   /** The footage is already flipped, so Mirror starts off. */
   alreadyMirrored?: boolean
+  /** The mode chosen on the page before this one; it begins by itself. */
+  startIn: Mode
+  onMode: (m: Mode) => void
 }
 
 
@@ -218,6 +219,8 @@ export default function VideoPanel({
   baked,
   videoName,
   alreadyMirrored = false,
+  startIn,
+  onMode,
 }: Props) {
   const bakedRef = useRef<BakedDancer[] | null>(null)
   bakedRef.current = baked ?? null
@@ -481,11 +484,14 @@ export default function VideoPanel({
     playWithCount()
   }
 
+  const startedRef = useRef(false)
   const startMode = (m: Mode, p?: number) => {
     const v = videoRef.current
     if (!v) return
     cancelCount()
     leaveLesson()
+    startedRef.current = true
+    onMode(m)
     if (m === 'full') {
       modeRef.current = m
       setMode(m)
@@ -683,19 +689,6 @@ export default function VideoPanel({
           : `Part ${part + 1}/${parts.length}${mode === 'steps' && lesson ? ` · move ${lesson.step + 1}` : ''}`
     navigator.mediaSession.metadata = new MediaMetadata({ title: name, artist })
   }, [videoName, mode, part, parts.length, lesson, level, stageLabel])
-
-  // A different dancer or video means different moves.
-  useEffect(() => {
-    partsRef.current = []
-    setParts([])
-    setPart(0)
-    lessonRef.current = null
-    targetRef.current.hold = null
-    setLesson(null)
-    setMode('full')
-    modeRef.current = 'full'
-    pinnedRef.current = null
-  }, [src, targetRef])
 
   const chooseRef = useRef(choose)
   chooseRef.current = choose
@@ -1199,6 +1192,17 @@ export default function VideoPanel({
     }
   }, [mode])
 
+  // Begin in the chosen mode, once the video and the moves it needs are here.
+  const ready = duration > 0
+  const startModeRef = useRef(startMode)
+  startModeRef.current = startMode
+  const waitsForMoves = MODES.some((m) => m.id === startIn && m.needsMoves) && !baked?.length
+  useEffect(() => {
+    if (startedRef.current || waitsForMoves || !ready) return
+    startModeRef.current(startIn)
+    if (startIn === 'full') playWithCountRef.current()
+  }, [startIn, waitsForMoves, ready])
+
   // Nobody there: stop, and count back in when they return.
   useEffect(() => {
     let idleAt = performance.now()
@@ -1310,8 +1314,8 @@ export default function VideoPanel({
         else setMirror(to)
       },
       mode: (m, p) => {
-        if (!['full', 'loop', 'steps', 'grow'].includes(m as string)) throw new Error('grow, steps, loop or full')
-        startMode(m as Mode, typeof p === 'number' ? p - 1 : undefined)
+        if (!isMode(m)) throw new Error('grow, steps, loop or full')
+        startMode(m, typeof p === 'number' ? p - 1 : undefined)
       },
       part: (p) => startMode(mode === 'full' ? 'steps' : mode, num(p, 'part') - 1),
       skip: () => skipStep(),
@@ -1458,7 +1462,7 @@ export default function VideoPanel({
                 ? '📷 I can’t see you'
                 : '👍 got it \u00a0 ✌️ go back' + (playing ? '' : ' \u00a0 ✋ play')}
             </small>
-            <small className="keys">space play · <Icon name="left" /> <Icon name="right" /> level · <Icon name="up" /> <Icon name="down" /> volume · R restart · S speed · Esc songs</small>
+            <small className="keys">space play · <Icon name="left" /> <Icon name="right" /> level · <Icon name="up" /> <Icon name="down" /> volume · R restart · S speed · M modes · Esc songs</small>
           </div>
         )}
       <div className={`stage ${mirror ? 'mirrored' : ''}`} ref={stageRef}>
@@ -1529,12 +1533,7 @@ export default function VideoPanel({
         <div className="controls">
           <div className="ctrl-group">
             {(
-              [
-                ['grow', 'Build up', 'Short loops that move along the song: slow, then full speed, then 3 new seconds. Ends with each half and the whole dance'],
-                ['steps', 'Step by step', 'Shows one move, then waits until you do it'],
-                ['loop', 'Loop part', 'Repeats one part at half speed'],
-                ['full', 'Full song', 'Plays straight through'],
-              ] as const
+              MODES.map((m) => [m.id, m.name, m.about] as const)
             ).map(([m, label, tip]) => (
               <button key={m} className={`btn ${mode === m ? 'active' : ''}`} title={tip} onClick={() => startMode(m)}>
                 {label}

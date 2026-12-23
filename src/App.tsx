@@ -4,6 +4,9 @@ import WebcamPanel from './components/WebcamPanel'
 import AccountBar from './components/AccountBar'
 import Library from './components/Library'
 import Icon from './components/Icon'
+import ModePicker from './components/ModePicker'
+import { isMode, type Mode } from './lib/modes'
+import { growKey } from './lib/levels'
 import { DanceShelf, SongShelf } from './components/DanceShelf'
 import { bySong, listFolder, stemOf, type FolderDance } from './lib/folder'
 import ThemeSwitch from './theme'
@@ -12,7 +15,7 @@ import { T, useLangTick, LangGlobe } from './i18n'
 import { LEVEL_COLORS, SIDE_COLORS } from './pose/skeleton'
 import type { Focus } from './pose/angles'
 import { loadBaked, type BakedDancer } from './pose/baked'
-import { registerControls } from './control'
+import { registerControls, registerState } from './control'
 import type { Rotation } from './pose/webcamView'
 import { analyseVideo, packTrack, unpackTrack, type PoseTrack } from './pose/track'
 import {
@@ -53,11 +56,12 @@ export default function App() {
   const [stats, setStats] = useState<Map<string, VideoStats>>(new Map())
   const [current, setCurrent] = useState<LibraryEntry | null>(null)
   const [folder, setFolder] = useState<FolderDance[]>([])
-  // Pages: `/` has the songs, `/songs/x` the videos of one, `/dance/x` is where
-  // you dance. A loaded video always means the last one.
+  // Pages: `/` has the songs, `/songs/x` the videos of one, `/dance/x` the ways
+  // to dance it, and `/dance/x/grow` is where you dance, in that mode.
   const [path, setPath] = useState(window.location.pathname)
   // Known before the library has filed the video, which takes a while.
   const [openName, setOpenName] = useState<string | null>(null)
+  const [mode, setMode] = useState<Mode | null>(null)
   const choosing = !src
   useEffect(() => {
     let gone = false
@@ -213,10 +217,28 @@ export default function App() {
     setSrc(null)
     setCurrent(null)
     setOpenName(null)
+    setMode(null)
   }
   const leaveTo = (to: string) => {
     goTo(to)
     closeVideo()
+  }
+
+  const dancePath = (name: string, m: Mode | null) => `/dance/${encodeURIComponent(stemOf(name))}${m ? `/${m}` : ''}`
+  const inFolder = window.location.pathname.startsWith('/dance/')
+  /** From the list of modes to dancing, or back again with null. */
+  const chooseMode = (m: Mode | null) => {
+    if (openName && inFolder) goTo(dancePath(openName, m))
+    setMode(m)
+  }
+  /** Switched while dancing: the address follows, without a step in Back. */
+  const modeChanged = (m: Mode) => {
+    if (m === mode) return
+    if (openName && inFolder) {
+      window.history.replaceState(null, '', dancePath(openName, m))
+      setPath(window.location.pathname)
+    }
+    setMode(m)
   }
 
   const play = (blob: Blob) => {
@@ -226,7 +248,7 @@ export default function App() {
     })
   }
 
-  const loadFile = async (file: File | undefined | null, address = '/?own') => {
+  const loadFile = async (file: File | undefined | null, address = '/?own', m: Mode | null = null) => {
     if (!file) return
     if (!file.type.startsWith('video/')) {
       alert('Please choose a video file')
@@ -235,6 +257,7 @@ export default function App() {
     goTo(address)
     setCurrent(null)
     setOpenName(file.name)
+    setMode(m)
     play(file)
     const entry = await remember(file)
     setCurrent(entry)
@@ -248,21 +271,45 @@ export default function App() {
 
   // `/dance/name` opens a file from the local videos folder (dev server only).
   const autoLoadedRef = useRef(false)
-  const openLocal = async (name: string) => {
+  const openLocal = async (name: string, m: Mode | null = null) => {
       const res = await fetch(`/local-videos/${encodeURIComponent(name)}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const blob = await res.blob()
       // A stable modification time keeps it the same library entry every time.
       const lastModified = Date.parse(res.headers.get('Last-Modified') ?? '') || 0
-      await loadFile(new File([blob], name, { type: blob.type, lastModified }), `/dance/${encodeURIComponent(stemOf(name))}`)
+      await loadFile(new File([blob], name, { type: blob.type, lastModified }), dancePath(name, m), m)
   }
   const openShelf = (d: FolderDance) =>
     void openLocal(d.file).catch((e) => console.error('could not open', d.file, e))
   useEffect(() =>
     registerControls({
-      video: (name) => openLocal(String(name)),
+      video: (name, m = null) => {
+        if (m !== null && !isMode(m)) throw new Error('mode is grow, steps, loop or full')
+        return openLocal(String(name), m)
+      },
       songs: () => leaveTo('/'),
+      modes: () => {
+        if (!src) throw new Error('open a video first')
+        chooseMode(null)
+      },
+      // While dancing, the video panel answers this one itself.
+      ...(mode === null && {
+        mode: (m, level) => {
+          if (!src || !openName) throw new Error('open a video first')
+          if (!isMode(m)) throw new Error('grow, steps, loop or full')
+          if (m === 'grow' && typeof level === 'number') localStorage.setItem(growKey(openName), String(level - 1))
+          chooseMode(m)
+        },
+      }),
     }),
+  )
+  useEffect(() =>
+    registerState('page', () => ({
+      showing: !src ? (song ? 'videos' : 'songs') : mode ? 'dance' : 'modes',
+      song: song?.title ?? null,
+      video: openName,
+      mode,
+    })),
   )
   const followAddress = async () => {
     const { pathname, search } = window.location
@@ -272,7 +319,11 @@ export default function App() {
       ? (await listFolder()).find((d) => stemOf(d.file) === decodeURIComponent(stem))?.file
       : new URLSearchParams(search).get('video')
     if (!import.meta.env.DEV || !name) return stem ? leaveTo('/') : closeVideo()
-    await openLocal(name)
+    const asked = /^\/dance\/[^/]+\/([^/]+)/.exec(pathname)?.[1]
+    const m = isMode(asked) ? asked : null
+    // Between the modes and the dance the video is already open.
+    if (src && openName === name) setMode(m)
+    else await openLocal(name, m)
   }
   const followRef = useRef(followAddress)
   followRef.current = followAddress
@@ -301,6 +352,8 @@ export default function App() {
       return
     }
     goTo('/?own')
+    setOpenName(entry.name)
+    setMode(null)
     play(blob)
     setCurrent(entry)
     await touch(entry.id)
@@ -375,11 +428,21 @@ export default function App() {
         <AccountBar />
       </header>
 
-      {src ? (
+      {src && !mode ? (
+        <ModePicker
+          file={currentName ?? ''}
+          duration={dance?.duration ?? current?.duration ?? 0}
+          hasMoves={!!baked?.length}
+          onPick={chooseMode}
+        />
+      ) : src && mode ? (
         <>
           <main className="panels">
             <VideoPanel
+              key={src}
               src={src}
+              startIn={mode}
+              onMode={modeChanged}
               targetRef={targetRef}
               sections={current?.sections ?? []}
               sectionStats={current?.sectionStats}

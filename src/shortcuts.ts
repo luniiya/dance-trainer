@@ -1,4 +1,5 @@
 import { readState, run } from './control'
+import { MODES } from './lib/modes'
 
 const volume = (by: number) => {
   const now = (readState().video as { setVolume?: number } | undefined)?.setVolume ?? 30
@@ -14,9 +15,12 @@ const KEYS: Record<string, () => Promise<unknown>> = {
   ArrowDown: () => volume(-10),
   KeyR: () => run('restart'),
   KeyS: () => run('togglespeed'),
+  KeyM: () => run('modes'),
   Escape: () => run('songs'),
   KeyL: () => run('songs'),
 }
+
+MODES.forEach((m, i) => (KEYS[`Digit${i + 1}`] = () => run('mode', [m.id])))
 
 const typing = (el: HTMLElement) =>
   el.isContentEditable || el.matches('textarea, select, input:not([type=range]):not([type=checkbox]):not([type=button])')
