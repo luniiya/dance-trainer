@@ -1,6 +1,6 @@
 import { formatDuration } from '../lib/library'
 import { pictureOf, type FolderDance, type Song } from '../lib/folder'
-import { growEnd, growLevels, savedLevel } from '../lib/levels'
+import { growLevels, savedLevel } from '../lib/levels'
 
 const learnt = (d: FolderDance) => {
   const level = savedLevel(d.file)
@@ -46,8 +46,7 @@ export function DanceShelf({ dances, onOpen }: { dances: FolderDance[]; onOpen: 
     <ul className="shelf">
       {dances.map((d) => {
         const level = savedLevel(d.file)
-        const state =
-          level === null ? 'New' : `Level ${level + 1}, first ${formatDuration(Math.min(d.duration, growEnd(level)))}`
+        const state = level === null ? 'New' : `Level ${level + 1} of ${growLevels(d.duration)}`
         return (
           <li key={d.file}>
             <button className="card" onClick={() => onOpen(d)}>

@@ -8,7 +8,7 @@ import { LandmarkSmoother } from '../pose/filter'
 import { WebcamView, type Rotation } from '../pose/webcamView'
 import { GestureReader, GESTURE_LABELS, type Gesture } from '../pose/gestures'
 import { createHandLandmarker } from '../pose/landmarker'
-import { readState, registerControls, registerState, run } from '../control'
+import { registerControls, registerState, run } from '../control'
 import { framingProblems } from '../pose/checkup'
 import { crossedSides } from '../pose/skeleton'
 import Checkup from './Checkup'
@@ -398,19 +398,14 @@ export default function WebcamPanel({
       // still produces a still skeleton and a steady score.
       const pose = raw ? smootherRef.current.filter(raw, performance.now() / 1000) : undefined
       if (gesturesOnRef.current && handsRef.current) {
-        const playing = (readState().video as { playing?: boolean } | undefined)?.playing ?? false
         const g = gestureRef.current.read(
           handsRef.current,
           view.upright,
           pose,
           view.gamma,
           performance.now() / 1000,
-          // The choreography itself is full of open palms and pointing.
-          (sign) =>
-            document.documentElement.dataset.lesson !== 'grow' ||
-            sign === 'good' ||
-            sign === 'back' ||
-            (sign === 'toggle' && !playing),
+          // The choreography itself is full of pointing.
+          (sign) => document.documentElement.dataset.lesson !== 'grow' || sign !== 'next',
         )
         setHolding(g && g.progress > 0.2 && !g.fired ? { gesture: g.gesture, progress: g.progress } : null)
         if (g?.fired) {

@@ -16,6 +16,11 @@ export const GESTURE_LABELS: Record<Gesture, string> = {
   good: '👍 Got it',
 }
 
+/**
+ * A sign is held still; the same hand shape in a dance travels. In shoulder
+ * widths, from where the sign was first seen.
+ */
+const STILL = 0.5
 /** Long enough that a pose held in the dance does not count. */
 const HOLD_S = 3
 const COOLDOWN_S = 2
@@ -44,6 +49,9 @@ export class GestureReader {
   /** Seconds the sign has been held, short gaps included. */
   private held = 0
   private seenAt = 0
+  /** The wrist, from the middle of the shoulders, now and when it began. */
+  private at = { x: 0, y: 0 }
+  private from = { x: 0, y: 0 }
   private readyAt = 0
   private lookAt = 0
   private stamp = 0
@@ -68,11 +76,13 @@ export class GestureReader {
     this.lookAt = now + LOOK_EVERY_S
 
     const seen = lm ? this.look(hands, picture, lm, gamma, allow) : null
-    if (seen && seen === this.current) {
+    const moved = Math.hypot(this.at.x - this.from.x, this.at.y - this.from.y) > STILL
+    if (seen && seen === this.current && !moved) {
       this.held += Math.min(GAP_S, now - this.seenAt)
       this.seenAt = now
-    } else if (seen && this.held < 0.5) {
+    } else if (seen && (this.held < 0.5 || moved)) {
       this.current = seen
+      this.from = this.at
       this.held = step
       this.seenAt = now
     } else if (now - this.seenAt > GAP_S) {
@@ -132,6 +142,10 @@ export class GestureReader {
       const g = readHand(hand)
       if (g && allow(g)) {
         this.side = side
+        this.at = {
+          x: ((lm[r].x - (lm[LM.lShoulder].x + lm[LM.rShoulder].x) / 2) * w) / Math.max(1, width),
+          y: ((lm[r].y - (lm[LM.lShoulder].y + lm[LM.rShoulder].y) / 2) * h) / Math.max(1, width),
+        }
         sign = g
         break
       }

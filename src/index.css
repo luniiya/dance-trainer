@@ -1127,9 +1127,12 @@ footer {
   background: var(--accent);
 }
 
-.level-bar .now {
-  flex: 4;
+.level-bar .inside {
   box-shadow: 0 0 0 2px var(--text);
+}
+
+.level-bar .wide {
+  flex: 4;
 }
 
 .level-bar .half {

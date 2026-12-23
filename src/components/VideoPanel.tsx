@@ -27,7 +27,7 @@ import { sampleTrack, type PoseTrack } from '../pose/track'
 import { findSteps, toParts, type Part, type Step } from '../pose/steps'
 import { addPick, defaultDancer, loadPicks, pickAt, sampleDancer, savePicks, type BakedDancer, type Pick } from '../pose/baked'
 import { registerControls, registerState, run } from '../control'
-import { GROW_S, growEnd, growKey, growLevels, growRate } from '../lib/levels'
+import { GROW_S, growKey, growLevels, growRate, growStage } from '../lib/levels'
 import SectionList from './SectionList'
 import { activeSection, newSectionId, type Section, type SectionStat } from '../lib/library'
 
@@ -458,17 +458,25 @@ export default function VideoPanel({
 
   const [level, setLevel] = useState(0)
   const levelRef = useRef(0)
+  const stage = growStage(level, duration)
+  const stageLabel = stage.name ?? `${stage.start}–${Math.round(stage.end)} s`
 
   const goToLevel = (n: number) => {
     const v = videoRef.current
     if (!v) return
+    // Before the length is known there is nothing to clamp to, and a saved
+    // level must not be lost to that.
+    if (!v.duration) {
+      v.addEventListener('loadedmetadata', () => goToLevel(n), { once: true })
+      return
+    }
     const last = growLevels(v.duration) - 1
     const to = Math.max(0, Math.min(last, n))
     levelRef.current = to
     setLevel(to)
     localStorage.setItem(growKey(nameRef.current), String(to))
     setRateAndApply(growRate(to))
-    v.currentTime = 0
+    v.currentTime = growStage(to, v.duration).start
     playWithCount()
   }
 
@@ -670,10 +678,10 @@ export default function VideoPanel({
       mode === 'full'
         ? 'Dance Trainer'
         : mode === 'grow'
-          ? `Level ${level + 1} · 0–${growEnd(level)} s · ${growRate(level)}×`
+          ? `Level ${level + 1} · ${stageLabel} · ${growRate(level)}×`
           : `Part ${part + 1}/${parts.length}${mode === 'steps' && lesson ? ` · move ${lesson.step + 1}` : ''}`
     navigator.mediaSession.metadata = new MediaMetadata({ title: name, artist })
-  }, [videoName, mode, part, parts.length, lesson, level])
+  }, [videoName, mode, part, parts.length, lesson, level, stageLabel])
 
   // A different dancer or video means different moves.
   useEffect(() => {
@@ -1172,10 +1180,10 @@ export default function VideoPanel({
     const timer = window.setInterval(() => {
       const v = videoRef.current
       if (!v || v.seeking || restingRef.current) return
-      if (v.currentTime < growEnd(levelRef.current) && !v.ended) return
+      if (v.currentTime < growStage(levelRef.current, v.duration).end - 0.03 && !v.ended) return
       const wasPlaying = !v.paused || v.ended
       v.pause()
-      v.currentTime = 0
+      v.currentTime = growStage(levelRef.current, v.duration).start
       if (!wasPlaying) return
       restingRef.current = true
       restTimerRef.current = window.setTimeout(() => {
@@ -1264,7 +1272,7 @@ export default function VideoPanel({
       restart: () => {
         const l = lessonRef.current
         if (l) return showStep(l.part, 0)
-        v.currentTime = mode === 'grow' ? 0 : (loopA ?? 0)
+        v.currentTime = mode === 'grow' ? growStage(levelRef.current, v.duration).start : (loopA ?? 0)
         playWithCount()
       },
       next: () => jump(1),
@@ -1347,7 +1355,7 @@ export default function VideoPanel({
       name: videoName ?? null,
       playing: !(videoRef.current?.paused ?? true) || restingRef.current,
       away,
-      level: mode === 'grow' ? { level: level + 1, until: growEnd(level), speed: growRate(level) } : null,
+      level: mode === 'grow' ? { level: level + 1, of: growLevels(duration), from: stage.start, until: stage.end, name: stage.name, speed: growRate(level) } : null,
       time: videoRef.current?.currentTime ?? 0,
       duration,
       rate,
@@ -1424,21 +1432,26 @@ export default function VideoPanel({
         {mode === 'grow' && (
           <div className="level">
             <div className="level-head">
-              <b>Level {level + 1}</b>
+              <b>
+                Level {level + 1}
+                <small> / {growLevels(duration)}</small>
+              </b>
               <span>
-                0–{growEnd(level)} s · {growRate(level) === 1 ? '⚡ full speed' : '🐢 slow'}
+                {stageLabel} · {growRate(level) === 1 ? '⚡ full speed' : '🐢 slow'}
               </span>
             </div>
             <div className="level-bar" aria-hidden="true">
-              {Array.from({ length: Math.ceil((duration || GROW_S) / GROW_S) }, (_, i) => {
+              {Array.from({ length: Math.max(1, Math.ceil(duration / GROW_S - 0.1)) }, (_, i) => {
                 const at = Math.floor(level / 2)
-                return <i key={i} className={i < at ? 'done' : i > at ? '' : level % 2 ? 'now half' : 'now'} />
+                const inside = i * GROW_S >= stage.start && i * GROW_S < stage.end - 0.3
+                const fill = stage.name || i < at ? 'done' : i === at && level % 2 ? 'half' : ''
+                return <i key={i} className={`${fill} ${inside ? (stage.name ? 'inside' : 'inside wide') : ''}`} />
               })}
             </div>
             <small>
               {targetRef.current.userSeenAt !== undefined && performance.now() - targetRef.current.userSeenAt > 2500
                 ? '📷 I can’t see you'
-                : '👍 got it \u00a0 ✌️ go back'}
+                : '👍 got it \u00a0 ✌️ go back \u00a0 ✋ pause'}
             </small>
             <small className="keys">space play · ← → level · ↑ ↓ volume · R restart · S speed</small>
           </div>
@@ -1512,7 +1525,7 @@ export default function VideoPanel({
           <div className="ctrl-group">
             {(
               [
-                ['grow', 'Build up', 'Loops from the start: slow, then full speed, then 3 more seconds'],
+                ['grow', 'Build up', 'Short loops that move along the song: slow, then full speed, then 3 new seconds. Ends with each half and the whole dance'],
                 ['steps', 'Step by step', 'Shows one move, then waits until you do it'],
                 ['loop', 'Loop part', 'Repeats one part at half speed'],
                 ['full', 'Full song', 'Plays straight through'],
